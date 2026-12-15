@@ -145,8 +145,8 @@
     var now = Date.now() / 1000, z = S.map ? S.map.getZoom() : 8;
     var close = z >= CFG.localZoomMin;
     S.acs.forEach(function (a, hex) {
-      var ttl = a.src === 'server' ? (close ? CFG.expireLocalS : CFG.expireGlobalS)
-        : a.src === 'snapshot' ? CFG.expireSnapS : 60;
+      if (a.src === 'snapshot') return;                 // 스냅샷은 고정 세트 — 지연으로 비우지 않는다
+      var ttl = a.src === 'server' ? (close ? CFG.expireLocalS : CFG.expireGlobalS) : 60;
       if (now - a.k > ttl) S.acs.delete(hex);
     });
   }
@@ -429,6 +429,11 @@
   function refreshAge() {
     if (!S.on) return;
     var el = $('lpAge');
+    if (S.src === 'snapshot' && S.dataTs) {
+      var s0 = Math.round(Date.now() / 1000 - S.dataTs);
+      el.textContent = '관측 ' + (s0 < 90 ? s0 + '초 전' : Math.round(s0 / 60) + '분 전');
+      return;
+    }
     if (!S.lastData) { el.textContent = ''; return; }
     var s = Math.round((Date.now() - S.lastData * 1000) / 1000);
     el.textContent = s < 5 ? '방금' : fmtSec(s);
@@ -522,6 +527,7 @@
       });
       if (!rows.length) throw new Error('빈 스냅샷');
       ingest(rows, 'snapshot');
+      S.dataTs = ts;
       S.error = '';
       setBanner('<b>정적 스냅샷</b> · 10분마다 갱신 중 — GitHub Pages 는 ADS-B API 를 직접 부를 수 없어(CORS) ' +
         '받아 둔 <b>실측 위치</b>를 기체 속도·방향으로 외삽합니다. 5초 실시간은 <b>실행하기</b> 파일(로컬 서버)로.' +
@@ -650,6 +656,8 @@
     S.on = on;
     window.__liveOn = on;                       // aerocad 키보드 가드
     document.body.classList.toggle('live-on', on);
+    var layer = $('liveLayer');
+    if (layer) layer.setAttribute('aria-hidden', on ? 'false' : 'true');
     if (on) { startLive(); }
     else {
       stopLive();

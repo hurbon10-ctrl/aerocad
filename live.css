@@ -125,3 +125,11 @@ body.live-on #liveGroup{margin-left:auto}
 #lpBanner{position:relative;padding-right:26px}
 #lpBanner .lp-x{position:absolute;top:4px;right:6px;width:18px;height:18px;padding:0;font-size:13px;line-height:1;
   border:none;background:transparent;color:#ffe6b8;cursor:pointer}
+
+/* 접기(미니) 상태 */
+#livePanel.mini{width:auto;min-width:150px}
+#livePanel.mini #lpBanner,
+#livePanel.mini .lp-controls,
+#livePanel.mini #lpDetail,
+#livePanel.mini #lpList,
+#livePanel.mini .lp-foot{display:none}
