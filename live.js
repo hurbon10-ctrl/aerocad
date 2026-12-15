@@ -18,6 +18,9 @@
     mid: '#fbbf24', high: '#a3e635', vhigh: '#38bdf8'
   };
 
+  // 서버리스 프록시 주소(예: 'https://xxxx.vip.gensparksite.com'). 비어 있으면 로컬 서버/스냅샷만 사용.
+  var PROXY = String(window.AEROCAD_PROXY || '').replace(/\/+$/, '');
+
   var CFG = {
     localZoomMin: 7,        // 이 배율 이상이면 지역(250 nm) 조회
     minRadius: 40, maxRadius: 250,
@@ -660,12 +663,14 @@
     return Math.max(CFG.minRadius, Math.min(CFG.maxRadius, Math.ceil(d * 1.15)));
   }
 
+  function api(path) { return (PROXY ? PROXY : '') + path; }
+
   function pollServer() {
     var z = map.getZoom();
     if (z >= CFG.localZoomMin) {
       S.view = 'local';
       var c = map.getCenter(), r = viewRadiusNm();
-      return fetchJSON('api/point?lat=' + c.lat.toFixed(3) + '&lon=' + c.lng.toFixed(3) + '&r=' + r, 12000)
+      return fetchJSON(api('/api/point?lat=' + c.lat.toFixed(3) + '&lon=' + c.lng.toFixed(3) + '&r=' + r), 12000)
         .then(function (d) {
           var now = Date.now() / 1000;
           ingest(fromAdsbLol(d, now), 'server');
@@ -673,7 +678,7 @@
         });
     }
     S.view = 'wide';
-    return fetchJSON('api/global', 35000).then(function (d) {
+    return fetchJSON(api('/api/global'), 35000).then(function (d) {
       var now = Date.now() / 1000;
       ingest(fromOpenSky(d, now), 'server');
       S.mode = 'live';
@@ -798,6 +803,7 @@
   }
 
   function couldBeLocal() {
+    if (PROXY) return true;                      // 프록시가 있으면 어디서나 실시간
     var h = (location.hostname || '').toLowerCase();
     if (location.protocol === 'file:') return true;
     if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
@@ -815,7 +821,8 @@
         S.src = 'sample'; return false;
       });
     }
-    return fetchJSON('api/health', 2500).then(function (j) {
+    var healthUrl = PROXY ? api('/api/health') : 'api/health';
+    return fetchJSON(healthUrl, 4000).then(function (j) {
       if (j && j.ok) { S.src = 'server'; return true; }
       throw new Error('no');
     }, function () { return false; }).then(function (ok) {
