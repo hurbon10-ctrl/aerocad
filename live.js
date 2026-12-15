@@ -518,7 +518,7 @@
     var sub = [a.reg, a.type, a.desc].filter(Boolean);
     $('dSub').textContent = sub.length ? sub.join(' · ') : '기종 정보 없음';
 
-    var stale = (Date.now() / 1000 - a._ts) > CFG.lostAfter;
+    var stale = S.src !== 'snapshot' && (Date.now() / 1000 - a._ts) > CFG.lostAfter;
     var rows = [
       ['고도', a.gnd ? '지상' : fmtAlt(a.alt)],
       ['지상속도', fmtGs(a.gs)],
