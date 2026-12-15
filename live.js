@@ -606,7 +606,26 @@
   }
 
   /* ────────────────────────────── 부팅/토글 ────────────────────────── */
+  // 로컬 서버가 있을 수 있는 곳에서만 health 를 찔러 본다(공개 사이트에서 콘솔 404 방지)
+  function couldBeLocal() {
+    var h = (location.hostname || '').toLowerCase();
+    if (location.protocol === 'file:') return true;
+    if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h === '[::1]') return true;
+    if (/^127\./.test(h) || /\.local$/.test(h)) return true;
+    return false;
+  }
+
   function detectSource() {
+    if (!couldBeLocal()) {
+      return fetchJSON('data/traffic.json', 8000).then(function (d) {
+        if (d && d.ac && d.ac.length) { S.src = 'snapshot'; return true; }
+        throw new Error('empty');
+      }, function () { return false; }).then(function (ok) {
+        if (ok) return true;
+        S.src = 'sample';
+        return false;
+      });
+    }
     return fetchJSON('api/health', 2500).then(function (j) {
       if (j && j.ok) { S.src = 'server'; return true; }
       throw new Error('no server');
