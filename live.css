@@ -29,6 +29,7 @@ body.live-on #liveToggle .dot{background:var(--ok);box-shadow:0 0 8px var(--ok);
   display:flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;
   background:rgba(148,163,184,.1);border:1px solid rgba(148,163,184,.3);
   font-size:12px;color:#a9bcd4;white-space:nowrap;overflow:hidden;position:relative;max-width:420px}
+#liveStatus[hidden]{display:none!important}
 #liveStatus .dot{width:8px;height:8px;border-radius:50%;background:#64748b;flex:0 0 auto}
 #liveStatus .dot.live{background:#34d399;animation:lvpulse 2.4s infinite}
 #liveStatus .dot.sample{background:#fbbf24}
