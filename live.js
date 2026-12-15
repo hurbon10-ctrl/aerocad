@@ -304,7 +304,6 @@
     });
 
     S._visible = visible;
-    setCountLabel(visible);
   }
 
   var _path = null;
@@ -1000,7 +999,10 @@
     };
     $('bannerAction').onclick = function () { showBanner(null); };
 
-    setInterval(function () { updateAges(); updateRefreshBar(); if (S.on) renderEmpty(); }, 1000);
+    setInterval(function () {
+      updateAges(); updateRefreshBar();
+      if (S.on) { renderEmpty(); setCountLabel(activeCount()); }
+    }, 1000);
 
     window.__live = {
       toggle: toggle,
