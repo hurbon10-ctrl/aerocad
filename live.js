@@ -24,7 +24,7 @@
     wideRefreshMs: 120000,
     snapshotRefreshMs: 300000,
     lostAfter: 60,          // 초
-    snapActiveSec: 3600,
+    snapActiveSec: 86400,   // 스냅샷이 오래돼도 지도가 비지 않게(관측 시각은 화면에 표시)
     trailMaxPts: 40,
     trailKeepMs: 6 * 60 * 1000,
     listMax: 120
