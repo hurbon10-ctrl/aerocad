@@ -7,6 +7,10 @@ on:
   schedule:
     - cron: "*/10 * * * *"   # 10분마다 (GitHub 사정으로 수 분 지연될 수 있음)
   workflow_dispatch:          # 수동 갱신
+  push:                       # 스크립트/워크플로를 고칠 때 한 번 갱신
+    paths:
+      - "scripts/snapshot.py"
+      - ".github/workflows/traffic.yml"
 
 permissions:
   contents: write
