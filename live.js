@@ -523,8 +523,8 @@
       if (!rows.length) throw new Error('빈 스냅샷');
       ingest(rows, 'snapshot');
       S.error = '';
-      setBanner('<b>정적 스냅샷</b> — 서버 없는 GitHub Pages 라서 ADS-B API 를 직접 부를 수 없습니다(CORS). 10분마다 갱신되는 <b>실측 위치</b>를 ' +
-        '기체 속도·방향으로 외삽해 표시합니다. 5초 실시간은 폴더의 <b>실행하기</b> 파일(로컬 서버)로 확인하세요.' +
+      setBanner('<b>정적 스냅샷</b> · 10분마다 갱신 중 — GitHub Pages 는 ADS-B API 를 직접 부를 수 없어(CORS) ' +
+        '받아 둔 <b>실측 위치</b>를 기체 속도·방향으로 외삽합니다. 5초 실시간은 <b>실행하기</b> 파일(로컬 서버)로.' +
         '<button class="lp-x" title="닫기">×</button>');
     });
   }

@@ -64,7 +64,7 @@ body.live-on #liveGroup{margin-left:auto}
 #lpStatus .dot.err{background:var(--magenta)}
 #lpAge{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:#6f8496}
 
-#lpBanner{margin:8px 10px 0;padding:8px 10px;border-radius:8px;font-size:11.5px;line-height:1.55;
+#lpBanner{margin:8px 10px 0;padding:7px 9px;border-radius:8px;font-size:11px;line-height:1.5;
   background:#3a2a0df2;border:1px solid var(--warn);color:#ffe6b8;display:none}
 #lpBanner.show{display:block}
 #lpBanner b{color:#fff}
