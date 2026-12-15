@@ -173,7 +173,16 @@ button:hover{border-color:var(--blue);color:#fff}
   </div>
   <div id="coordBox"><b>—</b></div>
   <div id="liveGroup">
-    <button id="liveToggle" aria-pressed="false" title="LIVE 항적 표시 (켜면 실시간 항공기 추적 화면으로 전환)">
+    <div id="liveStatus" hidden>
+      <span class="dot" id="srcDot"></span>
+      <span id="srcLabel">연결 중…</span>
+      <span class="sep">·</span>
+      <span id="updateLabel">—</span>
+      <span class="sep">·</span>
+      <span id="countLabel">0대</span>
+      <span class="refresh-bar"><i id="refreshFill"></i></span>
+    </div>
+    <button id="liveToggle" aria-pressed="false" title="LIVE 항적 표시 (지도 위에 항적을 겹쳐 표시)">
       <span class="dot"></span>LIVE
     </button>
   </div>
@@ -1836,7 +1845,6 @@ function showTxtInput(latlng,cp){
 /* ══════════════ 키보드 / 저장 / 기타 ══════════════ */
 let arcFlip=false;
 document.addEventListener("keydown",e=>{
-  if(window.__liveOn)return;                       /* LIVE 화면에서는 작도 단축키 무시 */
   if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
   if(e.key==="Escape")cancelDraft();
   else if(e.key==="Enter"&&draft)finish();
@@ -1941,46 +1949,136 @@ window.__aeroCAD={
 };
 </script>
 
-<!-- ══════════════════ LIVE 항적 레이어 (aerocad 와 분리) ══════════════════ -->
-<div id="liveLayer" aria-hidden="true">
-  <div id="liveMap"></div>
-  <canvas id="liveCanvas"></canvas>
+<!-- ══════════════════ LIVE 항적 (지도 위 레이어 · 추적기 UI 그대로) ══════════════════ -->
+<div id="liveUI" aria-hidden="true">
+  <!-- 추적기 사이트의 좌측 패널과 같은 구성: 검색·필터 / 지역 / 항공기 목록 -->
+  <aside class="panel" id="panel">
+    <div class="panel-scroll">
+      <section class="block">
+        <div class="block-head">
+          <h2>검색·필터</h2>
+          <button class="link" id="btnReset">초기화</button>
+        </div>
+        <input type="search" id="search" class="input" placeholder="콜사인 · 등록기호 · hex 검색" autocomplete="off" spellcheck="false">
+        <div class="alt-row">
+          <div class="alt-head"><span>고도</span><span id="altLabel">0 – 45,000 ft</span></div>
+          <label class="range-label">최소</label>
+          <input type="range" id="altMin" min="0" max="45000" step="500" value="0">
+          <label class="range-label">최대</label>
+          <input type="range" id="altMax" min="0" max="45000" step="500" value="45000">
+        </div>
+        <label class="check"><input type="checkbox" id="hideGround" checked> 지상 기체 숨기기</label>
+        <label class="check"><input type="checkbox" id="hideNoAlt"> 고도 미확인 숨기기</label>
+        <label class="check"><input type="checkbox" id="showTrails" checked> 항적(지나온 경로) 표시</label>
+        <div class="count-line"><span id="filterCount">표시 0 / 수신 0</span></div>
+        <div class="poll-row">
+          <span>갱신 주기</span>
+          <select class="mini-select" id="pollSel">
+            <option value="3">3초</option>
+            <option value="5" selected>5초</option>
+            <option value="10">10초</option>
+          </select>
+        </div>
+        <div class="btn-row">
+          <button class="btn small wide" id="btnRefresh">지금 갱신</button>
+          <button class="btn small wide" id="btnPause">일시정지</button>
+        </div>
+      </section>
 
-  <aside id="livePanel">
-    <div class="lp-head">
-      <h1>AERO <span>LIVE</span></h1>
-      <span id="lpCount">0 대</span>
-      <button id="lpCollapse" title="접기">–</button>
-    </div>
-    <div id="lpStatus"><span class="dot"></span><span id="lpMode">준비 중</span><span id="lpAge"></span></div>
-    <div id="lpBanner"></div>
-    <div class="lp-controls">
-      <div class="row">
-        <label for="lpAlt">고도 하한</label>
-        <input id="lpAlt" type="range" min="0" max="45000" step="1000" value="0">
-        <b id="lpAltVal">전체</b>
-      </div>
-      <div class="row">
-        <label><input type="checkbox" id="lpHideGnd" checked> 지상 기체 숨김</label>
-        <input id="lpSearch" type="text" placeholder="편명·등록기호 검색" style="flex:1">
-      </div>
-    </div>
-    <div id="lpDetail"></div>
-    <ul id="lpList"></ul>
-    <div class="lp-foot">
-      <button id="lpRefresh">새로고침</button>
-      <button id="lpChart">차트 위치</button>
-      <button id="lpClear">항적 지우기</button>
+      <section class="block">
+        <div class="block-head"><h2>지역</h2></div>
+        <div class="chips" id="quickPresets">
+          <button class="chip" data-lat="37.45" data-lon="126.45" data-z="9">서울·인천</button>
+          <button class="chip" data-lat="35.18" data-lon="128.94" data-z="9">부산</button>
+          <button class="chip" data-lat="33.51" data-lon="126.49" data-z="9">제주</button>
+          <button class="chip" data-lat="35.55" data-lon="139.78" data-z="9">도쿄</button>
+        </div>
+        <select class="input" id="presetSelect">
+          <option value="">세계 주요 공항·도시…</option>
+          <option value="37.45,126.45,9">서울·인천 (기본)</option>
+          <option value="35.18,128.94,9">부산 김해</option>
+          <option value="33.51,126.49,9">제주</option>
+          <option value="35.55,139.78,9">도쿄 하네다·나리타</option>
+          <option value="34.43,135.24,9">오사카 간사이</option>
+          <option value="40.08,116.58,9">베이징</option>
+          <option value="22.31,113.91,9">홍콩</option>
+          <option value="1.36,103.99,9">싱가포르 창이</option>
+          <option value="13.69,100.75,9">방콕 수완나품</option>
+          <option value="25.25,55.36,9">두바이</option>
+          <option value="-33.94,151.18,9">시드니</option>
+          <option value="51.47,-0.45,9">런던 히스로</option>
+          <option value="49.01,2.55,9">파리 샤를드골</option>
+          <option value="50.04,8.56,9">프랑크푸르트</option>
+          <option value="40.64,-73.78,9">뉴욕 JFK</option>
+          <option value="33.94,-118.41,9">로스앤젤레스</option>
+          <option value="37.62,-122.38,9">샌프란시스코</option>
+          <option value="20,0,2">전 세계 (축소)</option>
+        </select>
+        <div class="btn-row">
+          <button class="btn wide" id="btnLocate">내 위치로</button>
+          <button class="btn wide" id="btnClearTrails">항적 지우기</button>
+        </div>
+        <div class="hint" id="radiusHint">반경 250 nm</div>
+      </section>
+
+      <section class="block list-block">
+        <div class="block-head">
+          <h2>항공기 목록</h2>
+          <select class="mini-select" id="sortBy">
+            <option value="dist">거리순</option>
+            <option value="alt">고도순</option>
+            <option value="cs">콜사인순</option>
+          </select>
+        </div>
+        <ul class="ac-list" id="acList"></ul>
+        <div class="list-empty" id="listEmpty">표시할 항공기가 없습니다.</div>
+      </section>
     </div>
   </aside>
 
-  <div id="liveLegend">
-    <i><span style="background:#94a3b8"></span>지상</i>
-    <i><span style="background:#f87171"></span>~5천ft</i>
-    <i><span style="background:#fbbf24"></span>~15천ft</i>
-    <i><span style="background:#a3e635"></span>~28천ft</i>
-    <i><span style="background:#38bdf8"></span>28천ft↑</i>
+  <div class="banner" id="banner" hidden>
+    <div class="banner-text" id="bannerText"></div>
+    <button class="btn small" id="bannerAction" hidden></button>
   </div>
+
+  <div class="empty-state" id="emptyState" hidden>
+    <div class="empty-ico">✈</div>
+    <strong>이 지역 상공에 수신된 항공기가 없습니다</strong>
+    <p>지도를 이동하거나 축소해 보세요. 좁게 보면 250해리 안을, 넓게 보면 화면 범위를 나눠 받고, 전세계 배율에서는 전세계 자료를 한 번에 받아옵니다.</p>
+    <div class="btn-row center">
+      <button class="btn small" id="btnWiden">반경 넓히기</button>
+      <button class="btn small ghost" id="btnHome">서울·인천으로</button>
+    </div>
+  </div>
+
+  <div class="legend" id="legend">
+    <span class="legend-title">고도</span>
+    <div class="legend-items">
+      <span><i style="background:#94a3b8"></i>지상</span>
+      <span><i style="background:#fb7185"></i>~10k ft</span>
+      <span><i style="background:#fbbf24"></i>10–20k</span>
+      <span><i style="background:#a3e635"></i>20–30k</span>
+      <span><i style="background:#38bdf8"></i>30k+</span>
+    </div>
+  </div>
+
+  <div class="detail" id="detail" hidden>
+    <div class="detail-head">
+      <div>
+        <div class="detail-cs" id="dCs">—</div>
+        <div class="detail-sub" id="dSub">—</div>
+      </div>
+      <button class="icon-btn" id="dClose" title="닫기">✕</button>
+    </div>
+    <div class="detail-grid" id="dGrid"></div>
+    <div class="detail-foot">
+      <button class="btn small primary" id="dFollow">따라가기</button>
+      <button class="btn small" id="dClearTrail">항적 지우기</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" hidden></div>
 </div>
+<canvas id="liveCanvas"></canvas>
 <script src="live.js"></script>
 </body>
