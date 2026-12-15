@@ -1,0 +1,1985 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AERO CAD — 항공 차트 드로잉</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{
+  --panel:#101820e6; --panel2:#16222e; --line:#2a3a4a; --text:#e2ebf4; --dim:#8fa3b5;
+  --magenta:#e0457b; --blue:#4d8fe0; --ok:#39c48e; --warn:#e0a83c;
+  --mono:"IBM Plex Mono","SF Mono",Consolas,monospace;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden}
+body{font-family:"Noto Sans KR","Pretendard",system-ui,sans-serif;background:#0b1118;color:var(--text);font-size:13px}
+#map{position:absolute;inset:0;background:#0b1118}
+.leaflet-container{background:#0b1118}
+
+/* ─── 상단 바 ─── */
+#topbar{position:fixed;top:12px;left:12px;right:12px;z-index:1100;display:flex;align-items:center;gap:10px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px 14px;backdrop-filter:blur(8px)}
+#topbar .brand{font-family:var(--mono);font-weight:700;font-size:15px;letter-spacing:.14em;color:var(--magenta)}
+#topbar .brand small{color:var(--dim);font-weight:400;letter-spacing:.06em;margin-left:8px;font-size:11px}
+.tb-group{display:flex;align-items:center;gap:6px}
+.tb-group label{color:var(--dim);font-size:11px;white-space:nowrap}
+select,input[type=text]{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;
+  padding:5px 8px;font:inherit;font-size:12px;outline:none}
+select:focus,input[type=text]:focus{border-color:var(--blue)}
+button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:7px;padding:5px 10px;
+  font:inherit;font-size:12px;cursor:pointer;transition:.15s}
+button:hover{border-color:var(--blue);color:#fff}
+#coordBox{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--dim);white-space:nowrap}
+#coordBox b{color:var(--text);font-weight:500}
+#scaleRead{font-family:var(--mono);font-size:11.5px;color:var(--warn);white-space:nowrap}
+
+/* ─── 왼쪽 툴바 ─── */
+#toolbar{position:fixed;left:12px;top:64px;z-index:1100;width:52px;max-height:calc(100vh - 92px);overflow-y:auto;
+  display:flex;flex-direction:column;gap:4px;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;backdrop-filter:blur(8px);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+#toolbar::-webkit-scrollbar{width:5px}
+#toolbar::-webkit-scrollbar-thumb{background:var(--line);border-radius:3px}
+.tool{width:36px;height:36px;border-radius:8px;display:flex;align-items:center;justify-content:center;
+  border:1px solid transparent;cursor:pointer;background:none;position:relative;padding:0}
+.tool svg{width:22px;height:22px;stroke:var(--text);fill:none;stroke-width:1.6}
+.tool.active{background:#2a1420;border-color:var(--magenta)}
+.tool.active svg{stroke:var(--magenta)}
+.tool:hover{border-color:var(--line);background:var(--panel2)}
+.tool .tip{position:absolute;left:46px;top:50%;transform:translateY(-50%);background:#000d;border:1px solid var(--line);
+  padding:4px 9px;border-radius:6px;font-size:11px;white-space:nowrap;opacity:0;pointer-events:none;transition:.12s}
+.tool:hover .tip{opacity:1}
+.divider{height:1px;background:var(--line);margin:4px 2px}
+.fix-grid{display:flex;flex-direction:column;gap:4px}
+.fix-grid .tool svg{stroke:var(--blue)}
+.fix-grid .tool.active svg{stroke:var(--magenta)}
+
+/* ─── 우측 정보 패널 ─── */
+#infobar{position:fixed;right:12px;top:64px;z-index:1100;width:248px;max-height:calc(100vh - 90px);overflow:auto;
+  background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;backdrop-filter:blur(8px)}
+#infobar h3{font-size:11px;letter-spacing:.12em;color:var(--dim);font-weight:600;margin-bottom:8px;text-transform:uppercase}
+.kv{display:flex;justify-content:space-between;padding:3px 0;font-size:12px}
+.kv span{color:var(--dim)}
+.kv b{font-family:var(--mono);font-weight:500;color:var(--text)}
+#draftBox{border:1px dashed var(--warn);border-radius:8px;padding:8px;margin-bottom:10px;font-size:12px}
+#draftBox b{font-family:var(--mono);color:var(--warn)}
+.field{margin:6px 0}
+.field label{display:block;font-size:11px;color:var(--dim);margin-bottom:3px}
+.field input{width:100%}
+#featList{list-style:none;margin-top:4px}
+#featList li{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;font-size:12px;cursor:pointer}
+#featList li:hover{background:var(--panel2)}
+#featList li.sel{background:#2a1420}
+#featList .ftype{font-family:var(--mono);font-size:10px;color:var(--magenta);width:38px;flex:none}
+#featList .fname{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#featList .del{border:none;background:none;color:var(--dim);font-size:14px;padding:0 4px}
+#featList .del:hover{color:#ff6b6b}
+.empty{color:var(--dim);font-size:12px;padding:4px 0}
+
+/* ─── 축척바 ─── */
+#scalebar{position:fixed;left:12px;bottom:16px;z-index:1100;background:var(--panel);border:1px solid var(--line);
+  border-radius:10px;padding:8px 12px;font-family:var(--mono);font-size:11px;color:var(--text);backdrop-filter:blur(8px)}
+#scalebar .bar{height:6px;border:1.5px solid var(--text);border-top:none;margin-top:4px}
+
+/* ─── 도움말 / 입력 ─── */
+#helpModal{position:fixed;inset:0;z-index:2000;background:#000a;display:none;align-items:center;justify-content:center}
+#helpModal.on{display:flex}
+#helpModal .card{width:520px;max-width:92vw;max-height:84vh;overflow:auto;background:var(--panel);border:1px solid var(--line);
+  border-radius:14px;padding:22px 26px;backdrop-filter:blur(10px)}
+#helpModal h2{font-size:16px;margin-bottom:12px;color:var(--magenta);letter-spacing:.06em}
+#helpModal h4{font-size:12px;margin:14px 0 6px;color:var(--blue)}
+#helpModal p,#helpModal li{font-size:12.5px;line-height:1.75;color:var(--text)}
+#helpModal ul{padding-left:18px}
+#helpModal kbd{background:var(--panel2);border:1px solid var(--line);border-radius:4px;padding:1px 6px;font-family:var(--mono);font-size:11px}
+#helpModal .close{margin-top:16px;width:100%;padding:8px}
+#txtInput{position:fixed;z-index:1500;display:none;background:var(--panel);border:1px solid var(--blue);border-radius:7px;
+  padding:6px 9px;font:inherit;font-size:13px;color:var(--text);width:180px}
+
+/* ─── 지도 라벨 ─── */
+.lbl{background:#0d141cf2;border:1px solid #ffffff45;color:#fff;border-radius:5px;padding:2px 7px;
+  font-family:var(--mono);font-size:11px;font-weight:500;box-shadow:0 2px 6px #000a}
+.fix-lbl{background:#0b1d33f2;border:1px solid var(--blue);color:#eaf6ff;border-radius:5px;padding:2px 7px;
+  font-family:var(--mono);font-size:11px;font-weight:500;box-shadow:0 2px 6px #000a}
+.fix-lbl b{color:#9cd0ff;font-weight:600}
+.grip-ic{background:none;border:none}
+.leaflet-tooltip{pointer-events:none!important}
+.leaflet-tooltip-pane{pointer-events:none!important}
+.grip{width:12px;border:2px solid #39c48e;border-radius:50%;background:#fff;box-sizing:border-box;box-shadow:0 0 3px #0008}
+.fix-icon{background:none;border:none}
+.vlabel-icon{background:none;border:none}
+.vlabel-icon .lbl{transform:translate(-50%,-50%);white-space:nowrap}
+.vlabel-icon .lbl.live{border-color:var(--warn);color:#ffe9c4}
+#errBox{position:fixed;left:76px;bottom:16px;z-index:1300;display:none;background:#3a0d12f2;border:1px solid #ff6b6b;
+  color:#ffb3b3;border-radius:8px;padding:6px 10px;font-family:var(--mono);font-size:11px;max-width:440px}
+.leaflet-tooltip-center:before{display:none}
+@media (max-width:760px){ #infobar{display:none} #scaleRead{display:none} }
+</style>
+<link rel="stylesheet" href="live.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header id="topbar">
+  <div class="brand">AERO<small>CAD</small><small style="color:var(--ok)">v75</small></div>
+  <div class="tb-group">
+    <label for="scaleSel">축척</label>
+    <select id="scaleSel">
+      <option value="250000">1 : 250,000</option>
+      <option value="500000" selected>1 : 500,000</option>
+      <option value="1000000">1 : 1,000,000</option>
+      <option value="2000000">1 : 2,000,000</option>
+      <option value="5000000">1 : 5,000,000</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="lockChk" checked> 스냅</label> <label style="display:flex;align-items:center;gap:4px;margin-left:8px"><input type="checkbox" id="closeChk" checked> 닫기스냅</label>
+  </div>
+  <div class="tb-group">
+    <label for="baseSel">배경</label>
+    <select id="baseSel">
+      <option value="sat" selected>위성</option>
+      <option value="street">일반 거리도</option>
+      <option value="topo">지형도</option>
+    </select>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" id="gridChk"> 경위도선</label>
+  </div>
+  <div class="tb-group">
+    <label><input type="checkbox" id="magChk"> 자북</label>
+    <input type="number" id="declVal" value="9.0" step="0.1" style="width:54px" title="자기편각">
+    <select id="declDir" style="width:52px"><option value="W" selected>서편</option><option value="E">동편</option></select>
+  </div>
+  <div class="tb-group">
+    <label>투명도</label>
+    <input type="range" id="fillOp" min="10" max="90" value="35" style="width:64px">
+  </div>
+  <div class="tb-group">
+    <label>선 색</label>
+    <input type="color" id="colorPick" value="#e0457b" style="width:36px;height:28px;padding:1px;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer">
+  </div>
+  <div class="tb-group">
+    <label>두께</label>
+    <input type="number" id="wPick" min="1" max="8" step="0.5" value="2" style="width:52px" title="선 두께(px)">
+  </div>
+  <div class="tb-group">
+    <label>좌표</label>
+    <input type="text" id="fixCoord" placeholder="위도, 경도" style="width:110px" title="예: 37.4692, 126.4512">
+    <button id="fixAddBtn">픽스 추가</button>
+  </div>
+  <span id="scaleRead">1:—</span>
+  <div class="tb-group">
+    <button id="saveBtn">저장</button>
+    <button id="loadBtn">불러오기</button>
+    <button id="clearBtn">전체 삭제</button>
+    <button id="helpBtn">?</button>
+  </div>
+  <div id="coordBox"><b>—</b></div>
+  <div id="liveGroup">
+    <button id="liveToggle" aria-pressed="false" title="LIVE 항적 표시 (켜면 실시간 항공기 추적 화면으로 전환)">
+      <span class="dot"></span>LIVE
+    </button>
+  </div>
+</header>
+
+<nav id="toolbar"></nav>
+
+<aside id="infobar">
+  <h3>그리는 중</h3>
+  <div id="draftBox" class="empty">도구를 선택하고 지도를 클릭하세요</div>
+  <h3>선택 항목</h3>
+  <div id="selBox" class="empty">선택된 항목 없음</div>
+  <h3>작도 목록 <span id="featCount" style="color:var(--text)"></span></h3>
+  <ul id="featList"></ul>
+</aside>
+
+<div id="scalebar"><span id="sbText">— NM</span><div class="bar" id="sbBar"></div></div>
+<input type="text" id="txtInput" placeholder="라벨 입력 후 Enter">
+<div id="errBox"></div>
+
+<div id="helpModal">
+  <div class="card">
+    <h2>AERO CAD 사용법</h2>
+    <h4>축척 (NM 실거리 보장)</h4>
+    <ul>
+      <li><b>축척 스냅</b>이 켜져 있어도 마우스 휠로 자유롭게 확대/축소할 수 있으며, 놓으면 가장 가까운 축척 프리셋(예: 1:500,000)에 자동 스냅됩니다. 스냅을 끄면 자유 배율이고 상단에 실제 축척이 항상 표시됩니다.</li>
+      <li>모든 거리·반경은 지구 타원을 가정한 <b>측지선(Great Circle)</b>으로 계산되어 표시된 NM 값이 실제 거리와 일치합니다.</li>
+      <li>웹 메르카토르 특성상 화면상 1:축척이 정확한 지점은 지도 <b>중앙 위도</b>이며, 이동 시 중앙 위도에 맞춰 배율이 자동 보정됩니다.</li>
+    </ul>
+    <h4>그리기</h4>
+    <ul>
+      <li><b>직선</b> — 클릭으로 꼭짓점 추가, <kbd>더블클릭</kbd> 또는 <kbd>Enter</kbd>로 완성 (거리·진방위 표시)</li>
+      <li><b>곡선</b> — 클릭할 때마다 통과점을 추가, 부드러운 스플라인으로 연결</li>
+      <li><b>호(3점)</b> — ① 중심 ② 시작점(반경 결정) ③ 끝점 순서로 클릭, <kbd>F</kbd>로 방향 반전</li>
+      <li><b>반경원</b> — 중심과 반경점을 클릭 (차트 원, DMEArc 대신 사용 가능)</li>
+      <li><b>FIX</b> — 기호 선택 후 위치 클릭. VOR·DME·VOR/DME·VORTAC·TACAN·NDB·NDB/DME·필수/비필수 보고점·RNAV 웨이포인트 기호 제공. 상단바 「좌표」에 십진(37.4692, 126.4512) 또는 도분초(37°34'45.1"N 126°21'19.0"E)를 입력해도 배치됨(연속 입력 가능). 이름은 선택 항목 패널에서 수정. 기존 픽스를 클릭하면 그 지점에서 선 작도 시작</li>
+      <li><b>방위각 선</b> — 시작점 클릭 후 입력창에서 방위각(°)·거리(NM)를 지정해 각도 기반으로 작도 (CAD 극좌표 입력). 입력값을 바꾸면 미리보기 선이 실시간으로 움직입니다</li>
+      <li><b>직사각형</b> — 대각 모서리 2점 클릭 (북업 기준, 가로×세로 NM 표시)</li>
+      <li><b>다각형</b> — 꼭짓점을 클릭하고 더블클릭으로 닫아 표면 경계 작성</li>
+      <li><b>접근표면</b> — 복과점(threshold) 클릭 후 활주로 방위각·시작폭(m)·종단폭(m)·길이(NM) 입력 → 장애물제한표면(확산 사다리꼴) 작성</li>
+      <li><b>텍스트</b> — 클릭한 위치에 라벨 입력</li>
+      <li>상단 <b>선 색</b> 팔레트에서 그리기 색상을 자유롭게 선택할 수 있습니다</li>
+      <li><b>장애물제한표면 세트</b> — <b>활주로 양 끝을 차례로 클릭</b>(활주로를 따라 직사각형을 그리듯)하면 방위각·길이가 자동 입력되고, <b>착륙대(150m+시단 60m)·진입(양단, 15,000m 사다리꼴 1/50→1/40)·전이(1/7)·수평(착륙대 양단 원호+접선, 등급별 반경·높이 +45m)·원추(수평 경계 외측 1,100m, 1/20)</b>가 한 번에 자동 작도됩니다 — 공항시설법 시행규칙 별표2 기준, 입력란에서 수치 수정 가능</li>
+      <li><b>지우개</b> — 선을 클릭하면 교차점 사이 한 획(구간) 전체가 삭제됩니다. 교차가 없으면 해당 선 전체가 삭제됩니다. 선 밖 12px 이내 클릭도 인식</li>
+      <li><b>면 채우기</b> — 화면의 선들이 만드는 닫힌 영역을 자동 인식해, 클릭한 영역만 현재 선 색으로 채웁니다(같은 영역 재클릭 시 해제). 교차하는 선들은 각각 새로운 면 경계가 됩니다</li>
+      <li><b>원 중심</b> — 원 도구 선택 시 기존 원들의 중심이 표시되어 동심원을 같은 중심에 겹쳐 그릴 수 있고, 그리는 중에도 중심점이 표시됩니다</li>
+      <li><b>직선 이어그리기</b> — 직선 도구 선택 시 마지막 끝점에 초록 마커가 뜨고, 그 근처를 클릭하면 자동 스냅되어 이어 그릴 수 있습니다</li>
+    </ul>
+    <h4>단축키</h4>
+    <ul>
+      <li><kbd>Esc</kbd> 도구 취소 · <kbd>Enter</kbd>/<kbd>더블클릭</kbd> 완성 · <kbd>Delete</kbd> 선택 삭제 · <kbd>Ctrl+Z</kbd> 실행취소</li>
+    </ul>
+    <h4>기호 규격</h4>
+    <p>항행안전시설 기호는 ICAO 부속서 4 / FAA 도표 관습을 따릅니다 — VOR: 육각형+점, DME: 사각형+점, VOR/DME·VORTAC: 사각형 안 육각형+점, NDB: 원+점. 기호 크기는 축척과 무관하게 일정(차트 기호 규격)입니다.</p>
+    <button class="close" id="helpClose">닫기</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ══════════════ 지리 계산 코어 + 위상 커널 ══════════════ */
+/* 지리/위상 커널 — Leaflet 없이 단위 테스트 가능 */
+const D2R=Math.PI/180,R2D=180/Math.PI,R_NM=3440.065,PX_PER_M=96/0.0254;
+const toRad=d=>d*D2R;
+function gcDistNM(a,b){const f1=toRad(a.lat),f2=toRad(b.lat),dl=toRad(b.lng-a.lng);
+  return R_NM*2*Math.asin(Math.sqrt(Math.sin((f2-f1)/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2));}
+function gcBrg(a,b){const f1=toRad(a.lat),f2=toRad(b.lat),dl=toRad(b.lng-a.lng);
+  return (Math.atan2(Math.sin(dl)*Math.cos(f2),Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))*R2D+360)%360;}
+function gcPoint(a,brg,dNM){const d=dNM/R_NM,t=toRad(brg),f1=toRad(a.lat),l1=toRad(a.lng);
+  const f2=Math.asin(Math.sin(f1)*Math.cos(d)+Math.cos(f1)*Math.sin(d)*Math.cos(t));
+  const l2=l1+Math.atan2(Math.sin(t)*Math.sin(d)*Math.cos(f1),Math.cos(d)-Math.sin(f1)*Math.sin(f2));
+  return{lat:f2*R2D,lng:((l2*R2D+540)%360)-180};}
+function gcInterp(a,b,steps){
+  const f1=toRad(a.lat),l1=toRad(a.lng),f2=toRad(b.lat),l2=toRad(b.lng);
+  const d=2*Math.asin(Math.sqrt(Math.sin((f2-f1)/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin((l2-l1)/2)**2));
+  if(d<1e-12)return[[a.lat,a.lng],[b.lat,b.lng]];
+  const sd=Math.sin(d),out=[];
+  for(let i=0;i<=steps;i++){const f=i/steps,A=Math.sin((1-f)*d)/sd,B=Math.sin(f*d)/sd;
+    const x=A*Math.cos(f1)*Math.cos(l1)+B*Math.cos(f2)*Math.cos(l2);
+    const y=A*Math.cos(f1)*Math.sin(l1)+B*Math.cos(f2)*Math.sin(l2);
+    const z=A*Math.sin(f1)+B*Math.sin(f2);
+    out.push([Math.atan2(z,Math.hypot(x,y))*R2D,Math.atan2(y,x)*R2D]);}
+  return out;}
+function chainInterp(pts){const out=[];
+  for(let i=0;i<pts.length-1;i++){const d=gcDistNM(pts[i],pts[i+1]);
+    const seg=gcInterp(pts[i],pts[i+1],Math.min(180,Math.max(2,Math.ceil(d/3))));
+    if(i>0)seg.shift();out.push(...seg);}
+  return out;}
+function catmull(pts,seg=16){
+  if(pts.length<3)return chainInterp(pts);
+  const P=[pts[0],...pts,pts[pts.length-1]],out=[];
+  for(let i=1;i<P.length-2;i++){
+    const p0=P[i-1],p1=P[i],p2=P[i+1],p3=P[i+2];
+    for(let j=0;j<seg;j++){
+      const t=j/seg,t2=t*t,t3=t2*t;
+      const lat=.5*((2*p1.lat)+(-p0.lat+p2.lat)*t+(2*p0.lat-5*p1.lat+4*p2.lat-p3.lat)*t2+(-p0.lat+3*p1.lat-3*p2.lat+p3.lat)*t3);
+      const lng=.5*((2*p1.lng)+(-p0.lng+p2.lng)*t+(2*p0.lng-5*p1.lng+4*p2.lng-p3.lng)*t2+(-p0.lng+3*p1.lng-3*p2.lng+p3.lng)*t3);
+      out.push([lat,lng]);
+    }
+  }
+  out.push([P[P.length-2].lat,P[P.length-2].lng]);
+  return out;}
+function segInt(a,b,c,d){
+  const d1x=b[1]-a[1],d1y=b[0]-a[0],d2x=d[1]-c[1],d2y=d[0]-c[0];
+  const den=d1y*d2x-d1x*d2y;
+  if(Math.abs(den)<1e-14)return null;
+  const t=((c[0]-a[0])*d2x-(c[1]-a[1])*d2y)/den;
+  const u=((c[0]-a[0])*d1x-(c[1]-a[1])*d1y)/den;
+  return(t>1e-9&&t<1-1e-9&&u>1e-9&&u<1-1e-9)?[a[0]+t*d1y,a[1]+t*d1x]:null;}
+function onSeg(p,a,b){ /* 점 p가 선분 ab 위(공차 1e-6deg≈0.11m) */
+  const eps=1e-6;
+  const cross=(b[0]-a[0])*(p[1]-a[1])-(b[1]-a[1])*(p[0]-a[0]);
+  const len=Math.hypot(b[0]-a[0],b[1]-a[1])||1e-12;
+  if(Math.abs(cross)/len>eps)return false;
+  const dot=(p[0]-a[0])*(b[0]-a[0])+(p[1]-a[1])*(b[1]-a[1]);
+  const t=dot/(len*len);
+  return t>=-eps&&t<=1+eps;
+}
+function splitSegs(segs){
+  const P=segs.map(s=>[s[0],s[1]]);
+  let changed=true;
+  while(changed){
+    changed=false;
+    outer:
+    for(let i=0;i<P.length;i++){
+      /* 1) 내부 교차 분할 */
+      for(let j=i+1;j<P.length;j++){
+        const p=segInt(P[i][0],P[i][1],P[j][0],P[j][1]);
+        if(p){
+          const a=P[i],b=P[j];
+          P.splice(j,1,[b[0],p],[p,b[1]]);
+          P.splice(i,1,[a[0],p],[p,a[1]]);
+          changed=true;break outer;
+        }
+      }
+      /* 2) T 분할: 다른 선분의 끝점이 내 선분 내부에 있으면 자름 */
+      for(let j=0;j<P.length;j++){
+        if(i===j)continue;
+        for(const q of[P[j][0],P[j][1]]){
+          if(onSeg(q,P[i][0],P[i][1])&&!q.every((v,k)=>Math.abs(v-P[i][0][k])<1e-12||Math.abs(v-P[i][1][k])<1e-12&&true)&&
+             Math.hypot(q[0]-P[i][0][0],q[1]-P[i][0][1])>1e-9&&Math.hypot(q[0]-P[i][1][0],q[1]-P[i][1][1])>1e-9){
+            const a=P[i];
+            P.splice(i,1,[a[0],q],[q,a[1]]);
+            changed=true;break outer;
+          }
+        }
+      }
+    }
+  }
+  return P;}
+function key(p){return p[0].toFixed(9)+","+p[1].toFixed(9);}
+
+function buildFaces(pieces){
+  const key=p=>p[0].toFixed(6)+","+p[1].toFixed(6); /* 1e-6°(≈0.11m) 노드 병합 — 대권보간 미세 오차 흡수 */
+  const E=[],seen=new Set();
+  pieces.forEach(s=>{const k1=key(s[0]),k2=key(s[1]);
+    [[k1,k2],[k2,k1]].forEach(([u,v])=>{ /* 중복 유향변 제거 — 겹침/T자에서 링 왜곡 방지 */
+      const fk=u+"|"+v;
+      if(seen.has(fk))return;
+      seen.add(fk);E.push({u,v});
+    });});
+  const pos={};pieces.forEach(s=>{pos[key(s[0])]=s[0];pos[key(s[1])]=s[1];});
+  const at={};
+  E.forEach((e,i)=>{(at[e.u]=at[e.u]||[]).push(i);});
+  const angOf=i=>{const e=E[i],me=pos[e.u];return Math.atan2(pos[e.v][0]-me[0],pos[e.v][1]-me[1]);};
+  Object.keys(at).forEach(k=>at[k].sort((a,b)=>angOf(a)-angOf(b)));
+  const used=new Set(),faces=[];
+  for(let i=0;i<E.length;i++){
+    if(used.has(i))continue;
+    const start=i,ring=[];let cur=i;
+    while(true){
+      if(used.has(cur))break;
+      used.add(cur);ring.push(pos[E[cur].u]);
+      const e=E[cur];
+      const rev=at[e.v].find(x=>E[x].v===e.u);
+      if(rev==null)break;
+      const idx=at[e.v].indexOf(rev);
+      cur=at[e.v][(idx+1)%at[e.v].length];
+      if(cur===start)break;
+    }
+    if(ring.length>=3){
+      let area=0;
+      for(let k=0;k<ring.length;k++){const a=ring[k],b=ring[(k+1)%ring.length];area+=a[1]*b[0]-b[1]*a[0];}
+      faces.push({ring,area:Math.abs(area/2),signed:area/2});
+    }
+  }
+  return faces;
+}
+function faceAt(ll,pieces){
+  const p=[ll.lat,ll.lng];
+  const faces=buildFaces(pieces);
+  let best=null;
+  for(const f of faces){
+    if(f.area<1e-9)continue; /* 외부 무한면 제외 */
+    if(pip(f.ring,p)){if(!best||f.area<best.area)best=f;}
+  }
+  return best;}
+function pip(poly,q){let c=false;
+  for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+    const yi=poly[i][0],xi=poly[i][1],yj=poly[j][0],xj=poly[j][1];
+    if(((yi>q[0])!==(yj>q[0]))&&(q[1]<(xj-xi)*(q[0]-yi)/(yj-yi)+xi))c=!c;}
+  return c;}
+
+function arcPts(c,rNM,th1,th2){
+  let sw=th2-th1;if(sw<=0)sw+=360;
+  const n=Math.max(10,Math.ceil(sw/2)),out=[];
+  for(let i=0;i<=n;i++){const q=gcPoint(c,th1+sw*i/n,rNM);out.push([q.lat,q.lng]);}
+  return out;}
+/* ══════════════ 지도 초기화 ══════════════ */
+const bases={
+  sat:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"© Esri"}),
+  street:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"© Esri"}),
+  topo:L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",{maxZoom:19,attribution:"© Esri"})
+};
+const map=L.map("map",{zoomControl:false,zoomSnap:0,doubleClickZoom:false,attributionControl:true})
+  .setView([37.46,126.44],9);
+bases.sat.addTo(map);
+
+/* ══════════════ 축척 고정 ══════════════ */
+let chartScale=500000,lockScale=true,relocking=false;
+const PRESETS=[250000,500000,1000000,2000000,5000000];
+function zoomForScale(s,lat){return Math.log2(156543.03392*Math.cos(toRad(lat))/(s/PX_PER_M));}
+function actualScale(lat){return 156543.03392*Math.cos(toRad(lat))/Math.pow(2,map.getZoom())*PX_PER_M;}
+function applyLock(){ /* 지정 축척으로 이동 */
+  const z=zoomForScale(chartScale,map.getCenter().lat);
+  if(Math.abs(map.getZoom()-z)>0.005){relocking=true;map.setZoom(z);}
+}
+function snapLock(){ /* 휠 줌 후 가장 가까운 축척 프리셋에 스냅 */
+  const z=map.getZoom(),lat=map.getCenter().lat;
+  let best=PRESETS[0],bd=1e9;
+  for(const s of PRESETS){const d=Math.abs(zoomForScale(s,lat)-z);if(d<bd){bd=d;best=s;}}
+  const bz=zoomForScale(best,lat);
+  if(bd>0.005){chartScale=best;document.getElementById("scaleSel").value=String(best);relocking=true;map.setZoom(bz);}
+}
+function updateScaleUI(){
+  const s=actualScale(map.getCenter().lat),nmpp=s/PX_PER_M/1852;
+  const nice=[0.5,1,2,5,10,20,50,100,200,500];
+  let nm=nice.find(v=>v/nmpp>=70&&v/nmpp<=170)||100;
+  const px=nm/nmpp;
+  document.getElementById("sbText").textContent=nm+" NM";
+  document.getElementById("sbBar").style.width=px.toFixed(0)+"px";
+  document.getElementById("scaleRead").textContent="1:"+Math.round(s).toLocaleString()+" · "+nmpp.toFixed(4)+" NM/px";
+}
+map.on("zoomend moveend",()=>{
+  if(relocking){relocking=false;updateScaleUI();drawGrid();return;}
+  if(lockScale)snapLock();
+  updateScaleUI();drawGrid();
+});
+document.getElementById("scaleSel").onchange=e=>{
+  chartScale=+e.target.value;applyLock();updateScaleUI();
+};
+document.getElementById("lockChk").onchange=e=>{
+  lockScale=e.target.checked;
+  if(lockScale)applyLock();
+};
+
+/* ══════════════ 경위도선 ══════════════ */
+const grid=L.layerGroup().addTo(map);
+function drawGrid(){
+  grid.clearLayers();
+  if(!document.getElementById("gridChk").checked)return;
+  const b=map.getBounds(),st=map.getZoom()>9?0.25:map.getZoom()>7?1:5;
+  const s=new L.DivIcon({className:"fix-icon",html:"",iconSize:[0,0]});
+  for(let lat=Math.floor(b.getSouth()/st)*st;lat<=b.getNorth();lat+=st)
+    grid.addLayer(L.polyline([[lat,b.getWest()],[lat,b.getEast()]],{color:"#7fa8c9",weight:.6,opacity:.45,interactive:false}));
+  for(let lng=Math.floor(b.getWest()/st)*st;lng<=b.getEast();lng+=st)
+    grid.addLayer(L.polyline([[b.getSouth(),lng],[b.getNorth(),lng]],{color:"#7fa8c9",weight:.6,opacity:.45,interactive:false}));
+}
+document.getElementById("gridChk").onchange=drawGrid;
+
+/* ══════════════ ICAO 항행안전시설 기호 ══════════════ */
+function hexPts(cx,cy,r){let s="";for(let k=0;k<6;k++){const a=(60*k)*D2R;s+=(cx+r*Math.cos(a)).toFixed(1)+","+(cy+r*Math.sin(a)).toFixed(1)+" ";}return s.trim();}
+function fixSvg(sym){
+  const B="#4d8fe0",w=1.8;let s="",size=30;
+  const dot=(x,y,r=2.6)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${B}" stroke="none"/>`;
+  const arrow=(cx,cy,col=B)=>{
+    const dx=17*0.7071;
+    const x1=(cx-dx).toFixed(1),y1=(cy+dx).toFixed(1),x2=(cx+dx).toFixed(1),y2=(cy-dx).toFixed(1);
+    return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="1.6"/>`+
+      `<path d="M ${(x2-5.6).toFixed(1)} ${(y2-2.0).toFixed(1)} L ${x2} ${y2} L ${(x2-2.0).toFixed(1)} ${(y2-5.6).toFixed(1)}" fill="none" stroke="${col}" stroke-width="1.6"/>`;
+  };
+  switch(sym){
+    case"VOR":size=40;
+      s=`<polygon points="${hexPts(20,20,11)}" fill="none" stroke="${B}" stroke-width="${w}"/>`+dot(20,20);break;
+    case"DME":size=40;
+      s=`<rect x="7" y="11" width="26" height="18" fill="none" stroke="${B}" stroke-width="${w}"/>`+dot(20,20);break;
+    case"VORDME":size=42;
+      s=`<rect x="3" y="10" width="36" height="22" fill="none" stroke="${B}" stroke-width="${w}"/><polygon points="${hexPts(21,21,8.5)}" fill="none" stroke="${B}" stroke-width="${w}"/>`+dot(21,21);break;
+    case"TACAN":size=40;{ /* 3엔 트리스켈리온: 오목한 옆면 + 평평한 끝단 */
+      s=`<path d="M 28.10,36.61 L 11.90,36.61 Q 17.09,21.68 1.57,18.71 L 9.67,4.68 Q 20,16.64 30.33,4.68 L 38.43,18.71 Q 22.91,21.68 28.10,36.61 Z" fill="none" stroke="${B}" stroke-width="2"/>`+dot(20,20);}break;
+    case"VORTAC":size=44;{ /* 3엔 + 내부 육각형 + 세 끝단 채운 탭 */
+      const tabs=[[22,40.4,0],[10.66,5.19,-33.94],[33.34,5.19,33.94]].map(t=>`<rect x="${(t[0]-4).toFixed(2)}" y="${(t[1]-2.2).toFixed(2)}" width="8" height="4.4" fill="${B}"${t[2]?` transform="rotate(${t[2]},${t[0]},${t[1]})"`:""}/>`).join("");
+      s=`<path d="M 30.10,38.61 L 13.90,38.61 Q 19.09,23.68 3.57,20.71 L 11.67,6.68 Q 22,18.64 32.33,6.68 L 40.43,20.71 Q 24.91,23.68 30.10,38.61 Z" fill="none" stroke="${B}" stroke-width="2"/><polygon points="${hexPts(22,22,8.7)}" fill="none" stroke="${B}" stroke-width="1.8"/>`+tabs+dot(22,22);}break;
+    case"BASIC":s=`<circle cx="15" cy="15" r="11" fill="none" stroke="${B}" stroke-width="${w}"/>`+dot(15,15);break;
+    case"NDB":{const N="#c08a4d";size=40; /* 점 + 고리 + 촘촘한 점선 동심원 */
+      let rings="";[8.5,10.5,12.5,14.5,16.5,18.5].forEach(r=>rings+=`<circle cx="20" cy="20" r="${r}" fill="none" stroke="${N}" stroke-width="1.6" stroke-dasharray="0.1 2.6" stroke-linecap="round"/>`);
+      s=`<circle cx="20" cy="20" r="2.2" fill="${N}"/><circle cx="20" cy="20" r="6" fill="none" stroke="${N}" stroke-width="1.8"/>`+rings;}break;
+    case"NDBDME":size=44;{const N="#c08a4d"; /* 점선 사각 테두리 + 촘촘한 점선 동심원 */
+      let rings="";[8.5,10.5,12.5,14.5,16.5,18.5].forEach(r=>rings+=`<circle cx="22" cy="22" r="${r}" fill="none" stroke="${N}" stroke-width="1.6" stroke-dasharray="0.1 2.6" stroke-linecap="round"/>`);
+      s=`<rect x="4" y="4" width="36" height="36" fill="none" stroke="${N}" stroke-width="1.6" stroke-dasharray="4 3"/><circle cx="22" cy="22" r="2.2" fill="${N}"/><circle cx="22" cy="22" r="6" fill="none" stroke="${N}" stroke-width="1.8"/>`+rings;}break;
+    case"FIX":size=26;s=`<polygon points="13,3 23,21 3,21" fill="${B}" stroke="none"/>`;break;
+    case"OFFIX":size=26;s=`<polygon points="13,3 23,21 3,21" fill="none" stroke="${B}" stroke-width="${w}"/>`;break;
+    case"WPT":{size=26;let p="";for(let k=0;k<8;k++){const r=k%2?4.5:11,a=(45*k-90)*D2R;p+=(13+r*Math.cos(a)).toFixed(1)+","+(13+r*Math.sin(a)).toFixed(1)+" ";}
+      s=`<polygon points="${p.trim()}" fill="none" stroke="${B}" stroke-width="${w}"/>`+dot(13,13,1.6);break;}
+  }
+  return{html:`<svg width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${s}</svg>`,size};
+}
+const SYMS=[
+  ["VOR","VOR (육각형)"],["DME","DME (사각형)"],["VORDME","VOR/DME"],["VORTAC","VORTAC"],
+  ["TACAN","TACAN"],["NDB","NDB (점선 동심원)"],["NDBDME","NDB/DME"],["BASIC","기본 시설 (원+점)"],
+  ["FIX","필수 보고점"],["OFFIX","비필수 보고점"],["WPT","RNAV 웨이포인트"]];
+
+/* ══════════════ 툴바 생성 ══════════════ */
+const TOOLS=[
+  ["select","선택 / 이동",`<circle cx="9" cy="9" r="7"/><path d="M9 2v14M2 9h14"/>`],
+  ["line","직선 (측지선)",`<path d="M3 19 21 5"/><circle cx="3" cy="19" r="2"/><circle cx="21" cy="5" r="2"/>`],
+  ["brg","방위각+거리 선 (각도 입력)",`<path d="M12 21V7"/><path d="M12 7 8.5 11M12 7l3.5 4"/><path d="M5 13a7 7 0 0 1 14 0"/>`],
+  ["curve","곡선 (스플린)",`<path d="M3 20c8 0 4-16 18-16"/>`],
+  ["rect","직사각형 (대각 2점)",`<rect x="4" y="6" width="16" height="12"/>`],
+  ["poly","다각형 (표면 경계)",`<path d="M12 3l8 6-3 11H7L4 9z"/>`],
+  ["arc","호 (중심-시작-끝)",`<path d="M4 19a15 15 0 0 1 16-14"/><circle cx="4" cy="19" r="1.6"/><circle cx="20" cy="5" r="1.6"/>`],
+  ["circle","반경원 (NM)",`<circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/>`],
+  ["trap","접근표면 (단독, 값 입력)",`<path d="M8 6h8l5 12H3z"/><path d="M12 3v3"/>`],
+  ["ols","장애물제한표면 세트 (진입·전이·수평·원추)",`<path d="M4 20 12 4l8 16"/><circle cx="12" cy="15" r="5"/><circle cx="12" cy="15" r="2"/>`],
+  ["fill","면 채우기 (닫힌 영역 클릭)",`<path d="M12 3l7 8a7 7 0 1 1-14 0z"/><path d="M19 14c1.5 2 1 4-1 4"/>`],
+  ["erase","지우개 (교차 구간 단위)",`<path d="M9 17 4 12l9-9 5 5-8 8z"/><path d="M4 20h16"/>`],
+  ["text","텍스트 라벨",`<path d="M5 6h14M12 6v13"/>`]
+];
+const toolEl=document.getElementById("toolbar");
+let tool=null,fixSym="VOR";
+function addTool(id,tip,svg,cls="tool"){
+  const b=document.createElement("button");
+  b.className=cls;b.dataset.tool=id;
+  b.innerHTML=`<svg viewBox="0 0 24 24">${svg}</svg><span class="tip">${tip}</span>`;
+  b.onclick=()=>setTool(id);
+  toolEl.appendChild(b);
+}
+TOOLS.forEach(t=>addTool(...t));
+toolEl.insertAdjacentHTML("beforeend",`<div class="divider"></div><div class="fix-grid" id="fixGrid"></div>`);
+SYMS.forEach(([sym,tip])=>{
+  const b=document.createElement("button");
+  b.className="tool";b.dataset.fix=sym;
+  b.innerHTML=`<svg viewBox="0 0 ${fixSvg(sym).size} ${fixSvg(sym).size}">${fixSvg(sym).html.replace(/^<svg[^>]*>|<\/svg>$/g,"")}</svg><span class="tip">${tip}</span>`;
+  b.onclick=()=>{fixSym=sym;setTool("fix");};
+  document.getElementById("fixGrid").appendChild(b);
+});
+function setTool(id){
+  cancelDraft();
+  tool=id;
+  if(id==="erase")rebuildIndex();
+  document.querySelectorAll("#toolbar .tool").forEach(b=>{
+    b.classList.toggle("active",b.dataset.tool===id||b.dataset.fix===id);
+  });
+  document.querySelectorAll("#toolbar [data-fix]").forEach(b=>{
+    b.classList.toggle("active",id==="fix"&&b.dataset.fix===fixSym);
+  });
+  map.getContainer().style.cursor=(id&&id!=="select")?"crosshair":"";
+  if(typeof nodeCueClear==="function")nodeCueClear();
+  refreshCtrs();refreshEndMk();
+}
+
+/* ══════════════ 작도 상태 ══════════════ */
+let features=[],sel=null,undoStack=[],counters={};
+let draft=null,tempLayer=L.layerGroup().addTo(map);
+function vLabel(ll,txt,cls="lbl"){ /* 작도 중 실시간 측정 라벨 */
+  return L.marker(ll,{interactive:false,keyboard:false,
+    icon:L.divIcon({className:"vlabel-icon",html:`<div class="${cls}">${txt}</div>`,iconSize:[0,0]})});
+}
+const turnStr=(a,b)=>{const d=((b-a+540)%360)-180;return(d>=0?"+":"−")+Math.abs(d).toFixed(0)+"°";};
+
+/* ══════════════ 끝점 이어그리기 / 원 중심 표시 ══════════════ */
+const curMpp=()=>chartScale/PX_PER_M;
+let lastEnd=null,endMk=null;
+function refreshEndMk(){
+  if(endMk){map.removeLayer(endMk);endMk=null;}
+  if(tool==="line"&&lastEnd&&(!draft||!draft.pts.length)){
+    endMk=L.circleMarker([lastEnd.lat,lastEnd.lng],{radius:5,color:"#39c48e",weight:2,fill:false,interactive:false,keyboard:false}).addTo(map);
+    endMk.bindTooltip("끝점 — 이 근처를 클릭하면 이어그리기",{permanent:true,direction:"top",className:"lbl"});
+  }
+}
+let ctrLayer=null;
+function refreshCtrs(){
+  if(!ctrLayer)ctrLayer=L.layerGroup().addTo(map);
+  ctrLayer.clearLayers();
+  if(tool!=="circle")return;
+  features.filter(f=>f.kind==="CIRC").forEach(f=>{
+    ctrLayer.addLayer(L.circleMarker([f.pts[0].lat,f.pts[0].lng],{radius:4,color:"#e0a83c",weight:2,fill:false}));
+    ctrLayer.addLayer(vLabel(f.pts[0],"중심"));
+  });
+}
+const $=id=>document.getElementById(id);
+const fmt=(n,d=1)=>n.toFixed(d);
+const brg3=d=>String(Math.round(d)%360).padStart(3,"0");
+const dNM=nm=>fmt(nm)+" NM";
+const dAll=nm=>fmt(nm)+" NM · "+fmt(nm*1852,0)+" m · "+fmt(nm*6076.12,0)+" ft";
+
+function newFeature(o){
+  o.id=Date.now()+Math.random();
+  if(o.weight==null)o.weight=drawWeight;
+  features.push(o);undoStack.push(o);
+  refreshList();
+  return o;
+}
+function removeFeature(f){
+  if(f.layer)map.removeLayer(f.layer);
+  if(f._labels)f._labels.forEach(m=>map.removeLayer(m));
+  features=features.filter(x=>x!==f);
+  if(sel===f){sel=null;clearGrips();$("selBox").innerHTML=`<div class="empty">선택된 항목 없음</div>`;}
+  refreshList();refreshCtrs();refreshEndMk();rebuildIndex();
+}
+function lineInfo(f,e){
+  let rows="";
+  for(let i=1;i<f.pts.length;i++){
+    const d=gcDistNM(f.pts[i-1],f.pts[i]),b=gcBrg(f.pts[i-1],f.pts[i]);
+    rows+=`<div class="kv"><span>${i}구간</span><b>${brg3(magB(b))}° / ${dAll(d)}</b></div>`;
+  }
+  if(f.pts.length>=3){
+    for(let i=2;i<f.pts.length;i++)
+      rows+=`<div class="kv"><span>${i-1}차 꺾임</span><b>Δ${turnStr(gcBrg(f.pts[i-2],f.pts[i-1]),gcBrg(f.pts[i-1],f.pts[i]))}</b></div>`;
+  }
+  map.openPopup(L.popup({maxWidth:280}).setLatLng(e.latlng)
+    .setContent(`<div style="font-weight:600;margin-bottom:4px">${f.kindNm} — ${f.name}</div>${rows}`));
+}
+function bindLineClicks(f){
+  if(!f.layer||!f.layer.on)return;
+  f.layer.on("click",e=>{
+    L.DomEvent.stop(e);
+    try{
+    if(tool==="erase"){
+      if(Date.now()-suppressMapClickErase<400)return;
+      suppressMapClickErase=Date.now();
+      eraseNearest(e.latlng);return;
+    }
+    if(tool&&tool!=="select"&&tool!=="fix"&&tool!=="text"&&["line","curve","arc","circle","rect","poly","brg","trap","ols"].includes(tool)){
+      map.fire("click",{latlng:e.latlng,containerPoint:e.containerPoint});return; /* 선 위에서도 작도 계속 */
+    }
+    lineInfo(f,e);select(f);
+    }catch(err){const eb=$("errBox");eb.style.display="block";eb.style.color="";eb.textContent="오류: "+err.message;rebuildIndex();}
+  });
+}
+let topo=null,targetLayer=null,topoRenderer=null,fills=[],runCounter=0,snapMark=null,gripLayer=null;
+function featureChains(f){
+  try{
+    if(f.kind==="LINE")return[chainInterp(f.pts)];
+    if(f.kind==="CRVE")return[catmull(f.pts)];
+    if(f.kind==="POLY")return[chainInterp([...f.pts,f.pts[0]])];
+    if(f.kind==="RECT"){const a=f.pts[0],b=f.pts[1];return[chainInterp([{lat:a.lat,lng:a.lng},{lat:a.lat,lng:b.lng},{lat:b.lat,lng:b.lng},{lat:b.lat,lng:a.lng},{lat:a.lat,lng:a.lng}])];}
+    if(f.kind==="CIRC"&&f.r)return[arcPts(f.pts[0],f.r,0,360)];
+    if(f.kind==="ARC"&&f.r)return[arcPts(f.pts[0],f.r,gcBrg(f.pts[0],f.pts[1]),gcBrg(f.pts[0],f.pts[2]))];
+    if(f.kind==="TRAP")return[trapChain(f.pts[0],f.brg,f.w1,f.w2,f.len).chain];
+    if(f.kind==="OLS")return olsGeom(f).chains;
+  }catch(err){}
+  return[];
+}
+function splitOwned(list){
+  const P=list.map(o=>({f:o.f,a:o.seg[0],b:o.seg[1]}));
+  const MIN=1e-5; /* 최소 조각 길이(≈1m) — 슬리버 무한 분할 방지 */
+  const SNAP=2e-5;
+  /* 공간 그리드 인덱스 — 겹치는 셀의 후보 쌍만 교차 검사 */
+  const CS=0.08;
+  const grid={};
+  const cellsOf=pc=>{
+    const x0=Math.floor(Math.min(pc.a[0],pc.b[0])/CS),x1=Math.floor(Math.max(pc.a[0],pc.b[0])/CS);
+    const y0=Math.floor(Math.min(pc.a[1],pc.b[1])/CS),y1=Math.floor(Math.max(pc.a[1],pc.b[1])/CS);
+    const out=[];
+    for(let x=x0;x<=x1;x++)for(let y=y0;y<=y1;y++)out.push(x+","+y);
+    return out;};
+  const regrid=j=>cellsOf(P[j]).forEach(c=>{(grid[c]=grid[c]||[]).push(j);});
+  P.forEach((_,j)=>regrid(j));
+  let i=0,guard=0;
+  while(i<P.length){
+    if(++guard>200000)break;
+    let did=false;
+    outer:
+    for(const c of cellsOf(P[i])){
+      const bucket=grid[c]||[];
+      for(let bi=0;bi<bucket.length;bi++){
+        const j=bucket[bi];
+        if(j===i)continue;
+        const A=P[i],B=P[j];
+        const p0=segInt(A.a,A.b,B.a,B.b);
+        if(!p0){
+          /* 끝점 접촉 분할 — 상대 끝점이 내 몸통 위에 있으면 그 점에서 절단 */
+          for(const[q,host]of[[B.a,A],[B.b,A],[A.a,B],[A.b,B]]){
+            if(onSeg(q,host.a,host.b)&&Math.hypot(q[0]-host.a[0],q[1]-host.a[1])>MIN&&Math.hypot(q[0]-host.b[0],q[1]-host.b[1])>MIN){
+              const second={f:host.f,a:[...q],b:[...host.b]};
+              host.b=[...q];
+              P.push(second);regrid(P.length-1);
+              did=true;break outer;
+            }
+          }
+          continue;
+        }
+        /* 스냅: 교차점이 끝점에 근접 시 그 노드로 스냅 분할 — 근접 통과 선도 노드 공유 */
+        const ends=[[A.a,Math.hypot(p0[0]-A.a[0],p0[1]-A.a[1])],[A.b,Math.hypot(p0[0]-A.b[0],p0[1]-A.b[1])],[B.a,Math.hypot(p0[0]-B.a[0],p0[1]-B.a[1])],[B.b,Math.hypot(p0[0]-B.b[0],p0[1]-B.b[1])]];
+        ends.sort((x,y)=>x[1]-y[1]);
+        const p=ends[0][1]<=SNAP?[...ends[0][0]]:p0;
+        const dAa=Math.hypot(p[0]-A.a[0],p[1]-A.a[1]),dAb=Math.hypot(p[0]-A.b[0],p[1]-A.b[1]);
+        const dBa=Math.hypot(p[0]-B.a[0],p[1]-B.a[1]),dBb=Math.hypot(p[0]-B.b[0],p[1]-B.b[1]);
+        if(dAa>MIN&&dAb>MIN&&dBa>MIN&&dBb>MIN){
+          P.push({f:B.f,a:[...B.a],b:[...p]});regrid(P.length-1);
+          B.a=[...p];
+          P.push({f:A.f,a:[...A.a],b:[...p]});regrid(P.length-1);
+          A.a=[...p];
+          did=true;break outer;
+        }
+        let touched=false;
+        if(dAa>MIN&&dAb>MIN){P.push({f:A.f,a:[...A.a],b:[...p]});regrid(P.length-1);A.a=[...p];touched=true;}
+        if(dBa>MIN&&dBb>MIN){P.push({f:B.f,a:[...B.a],b:[...p]});regrid(P.length-1);B.a=[...p];touched=true;}
+        if(touched){did=true;break outer;}
+      }
+    }
+    if(!did)i++;
+  }
+  return P;
+}
+function eraseNearest(ll){ /* 클릭점에서 가장 가까운 조각 절단 — 히트 레이어와 무관 */
+  /* 정합성 자가 검사: 조각이 현재 피처를 전부 커버하지 못하면(부실 인덱스) 재구축 */
+  const want=features.filter(f=>featureChains(f).length).length;
+  const have=new Set(((topo&&topo.pieces)||[]).map(p=>p.f)).size;
+  if(want!==have)rebuildIndex();
+  if(!topo||!topo.pieces||!topo.pieces.length)rebuildIndex(); /* 공백 복구 */
+  const cp=map.latLngToContainerPoint(ll);
+  let best=null,bd=1e9;
+  ((topo&&topo.pieces)||[]).filter(pc=>pc.f.kind!=="OLS").forEach(pc=>{
+    const A=map.latLngToContainerPoint(L.latLng(pc.a[0],pc.a[1])),B=map.latLngToContainerPoint(L.latLng(pc.b[0],pc.b[1]));
+    const vx=B.x-A.x,vy=B.y-A.y,len2=vx*vx+vy*vy||1;
+    let t=((cp.x-A.x)*vx+(cp.y-A.y)*vy)/len2;t=Math.max(0,Math.min(1,t));
+    const d=Math.hypot(cp.x-(A.x+t*vx),cp.y-(A.y+t*vy));
+    if(d<bd){bd=d;best=pc;}
+  });
+  if(best&&bd<30){ /* 30px 허용 — 얇은 선 조준 오차 흡수 */
+    erasePiece(best);
+    const eb=$("errBox");if((eb.textContent||"").indexOf("지우개:")===0){eb.textContent="";eb.style.display="none";}
+    return true;
+  }
+  const eb2=$("errBox");eb2.style.display="block";eb2.style.color="";
+  const bdpx=best?Math.round(bd):-1;
+  const zz=(map.getZoom&&map.getZoom())||"?";
+  eb2.textContent=`지우개 v48 미스 — 조각${(topo.pieces||[]).length}/피처${features.length}·최근접${bdpx}px·z${zz} — 선 위를 정확히 클릭하거나 확대하세요`;
+  setTimeout(()=>{if(eb2.textContent.indexOf("지우개")===0){eb2.textContent="";eb2.style.display="none";}},4000);
+  return false;
+}
+function rebuildIndex(){
+  if(!map.getPane("topoPane"))map.createPane("topoPane").style.zIndex=452;
+  if(!topoRenderer)topoRenderer=L.svg({pane:"topoPane"});
+  if(!targetLayer)targetLayer=L.layerGroup().addTo(map);
+  targetLayer.clearLayers();
+  const owned=[];
+  features.forEach(f=>featureChains(f).forEach(ch=>{
+    for(let k=0;k<ch.length-1;k++)owned.push({f,seg:[ch[k],ch[k+1]]});
+  }));
+  const normPt=q=>Array.isArray(q)?[+q[0].toFixed(7),+q[1].toFixed(7)]:[+q.lat.toFixed(7),+q.lng.toFixed(7)]; /* 객체/배열 형식 무관 표준화 */
+  owned.forEach(o=>{o.seg[0]=normPt(o.seg[0]);o.seg[1]=normPt(o.seg[1]);});
+  const pieces=splitOwned(owned);
+  pieces.forEach(pc=>{pc.a=[+pc.a[0].toFixed(7),+pc.a[1].toFixed(7)];pc.b=[+pc.b[0].toFixed(7),+pc.b[1].toFixed(7)];});
+  let built=0;const HITCAP=5000; /* 히트 레이어 상한 — 초과 조각은 원시 DOM 클릭 경로로 지우개 처리 */
+  pieces.forEach(p=>{
+    if(++built>HITCAP)return;
+    const pl=L.polyline([p.a,p.b],{weight:28,opacity:0,color:"#000",interactive:true,renderer:topoRenderer});pl._piece=p;
+    pl.on("click",e=>{
+      L.DomEvent.stop(e);
+      try{
+        if(tool==="erase"){
+          if(Date.now()-suppressMapClickErase<400)return; /* 원시 mouseup이 이미 처리 */
+          suppressMapClickErase=Date.now();
+          erasePiece(p);
+        }
+        else if(["line","curve","arc","circle","rect","poly","brg","trap","ols","fill"].includes(tool)){ /* 선 위 클릭도 작도로 전달 — 교차점 이어그리기 시작 보장 */
+          const nn=(typeof nodeNear==="function")?nodeNear(e.latlng,20):null;
+          nodeCueClear();
+          map.fire("click",{latlng:nn?L.latLng(nn.lat,nn.lng):e.latlng,containerPoint:e.containerPoint});
+        }
+        else{lineInfo(p.f,e);select(p.f);}
+      }catch(err){const eb=$("errBox");eb.style.display="block";eb.style.color="";eb.textContent="오류: "+err.message;rebuildIndex();}
+    });
+    targetLayer.addLayer(pl);
+  });
+  const nk={};const nodes=[];
+  pieces.forEach(pp=>{[pp.a,pp.b].forEach(q=>{const k=q[0].toFixed(6)+","+q[1].toFixed(6);if(!nk[k]){nk[k]=1;nodes.push([q[0],q[1]]);}});});
+  topo={pieces,nodes};
+  
+}
+function makeLineFeature(ptsObjs,color,label){
+  const chain=chainInterp(ptsObjs);
+  let dist=0;for(let i=1;i<ptsObjs.length;i++)dist+=gcDistNM(ptsObjs[i-1],ptsObjs[i]);
+  const lay=L.polyline(chain,{color:color||drawColor,weight:drawWeight}).addTo(map);
+  const mid=chain[Math.floor(chain.length/2)];
+  lay.bindTooltip(`${dNM(dist)} · ${brg3(magB(gcBrg(ptsObjs[0],ptsObjs[1])))}°`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+  const nf=newFeature({kind:"LINE",kindNm:"선",name:label||`선 ${dNM(dist)}`,layer:lay,pts:ptsObjs,dist,brg:gcBrg(ptsObjs[0],ptsObjs[1]),color:color||drawColor});
+  bindLineClicks(nf);
+  return nf;
+}
+function erasePiece(p){
+  const f=p.f,color=f.color||drawColor;
+  if(f.kind==="OLS"){$("errBox").style.display="block";$("errBox").style.color="";$("errBox").textContent="OLS 세트는 조각 절단 대상이 아닙니다 — 작도 목록 ×로 전체 삭제하세요";return;}
+  const all=(topo&&topo.pieces)||[];
+  const fps=all.filter(pc=>pc.f===f);
+  if(!fps.length){rebuildIndex();return;}
+  const key=q=>q[0].toFixed(7)+","+q[1].toFixed(7);
+  /* 획(스트로크) 모델: 조각 그래프 위에서 경계 노드 = 타 피처 접촉점 또는 자유 끝점 */
+  const others=[];
+  all.forEach(pc=>{if(pc.f!==f){others.push(pc.a,pc.b);}});
+  const nearOther=q=>others.some(o=>Math.hypot(o[0]-q[0],o[1]-q[1])<1e-6); /* 거리 기반 — 키 불일치 방지 */
+  const deg={};
+  fps.forEach(pc=>{deg[key(pc.a)]=(deg[key(pc.a)]||0)+1;deg[key(pc.b)]=(deg[key(pc.b)]||0)+1;});
+  const isBoundK=k=>{
+    const q=k.split(",").map(Number);
+    if(nearOther(q))return true;                     /* 타 피처 접촉점 = 경계 */
+    const inc=at[k]||[];
+    if(inc.length!==2)return true;                   /* 자유 끝점·분기점 = 경계 */
+    const p1=fps[inc[0]],p2=fps[inc[1]];
+    const far=pc=>(key(pc.a)===k)?pc.b:pc.a;         /* 노드에서 뻗는 반대쪽 끝 */
+    const d1=far(p1),d2=far(p2);
+    const e1=[d1[0]-q[0],d1[1]-q[1]],e2=[d2[0]-q[0],d2[1]-q[1]];
+    const l1=Math.hypot(e1[0],e1[1])||1,l2=Math.hypot(e2[0],e2[1])||1;
+    const dot=(e1[0]*e2[0]+e1[1]*e2[1])/(l1*l2);
+    return dot>-0.99619;                             /* 5° 초과 꺾임만 획 경계 — 원·곡선 보간점(≤2°)은 한 획 유지 */
+  };
+  const at={};
+  fps.forEach((pc,i)=>{(at[key(pc.a)]=at[key(pc.a)]||[]).push(i);(at[key(pc.b)]=at[key(pc.b)]||[]).push(i);});
+  const i0=fps.indexOf(p);
+  if(i0<0){rebuildIndex();return;}
+  const usedS=new Set([i0]);
+  const walk=(startKey,unshift)=>{
+    const out=[];
+    let cur=startKey,prev=i0;
+    while(!isBoundK(cur)){
+      const cands=(at[cur]||[]).filter(x=>x!==prev&&!usedS.has(x));
+      if(!cands.length)break;
+      const nx=cands[0];usedS.add(nx);
+      if(unshift)out.unshift(nx);else out.push(nx);
+      const pc=fps[nx];
+      const nk2=key(pc.a)===cur?key(pc.b):key(pc.a);
+      prev=nx;cur=nk2;
+    }
+    return out;
+  };
+  const fwd=walk(key(p.b),false);   /* p.b쪽 순방향 */
+  const bwd=walk(key(p.a),true);    /* p.a쪽 역방향 */
+  const strokePieces=bwd.concat([i0],fwd);
+  if(f.layer)map.removeLayer(f.layer); /* 유령 선 제거 — v43에서 누락됐던 화면 레이어 삭제 복구 */
+  features=features.filter(x=>x!==f); /* 재구축 없이 제거 — 마지막 rebuildIndex 1회로 통합 */
+  if(sel===f){sel=null;clearGrips();$("selBox").innerHTML=`<div class="empty">선택된 항목 없음</div>`;}
+  refreshList();refreshCtrs();refreshEndMk();
+  /* 남은 조각들 = 컴포넌트별 잔선 재생성 */
+  const remain=fps.map((pc,i)=>i).filter(i=>!usedS.has(i));
+  const usedR=new Set();
+  runCounter++;let tag=0;
+  remain.forEach(i=>{
+    if(usedR.has(i))return;
+    const comp=[i];usedR.add(i);
+    let grown=true;
+    while(grown){
+      grown=false;
+      comp.forEach(pi=>{
+        const pc=fps[pi];
+        [key(pc.a),key(pc.b)].forEach(kk=>{
+          (at[kk]||[]).forEach(x=>{
+            if(!usedR.has(x)&&remain.indexOf(x)>=0){usedR.add(x);comp.push(x);grown=true;}
+          });
+        });
+      });
+    }
+    const ordered=[comp[0]];const usedO=new Set([comp[0]]);
+    let head=key(fps[comp[0]].a),tail=key(fps[comp[0]].b);
+    let g2=true;
+    while(g2){
+      g2=false;
+      for(const x of comp){
+        if(usedO.has(x))continue;
+        const pc=fps[x];
+        if(key(pc.a)===tail){ordered.push(x);usedO.add(x);tail=key(pc.b);g2=true;}
+        else if(key(pc.b)===head){ordered.unshift(x);usedO.add(x);head=key(pc.a);g2=true;}
+      }
+    }
+    const pts=[fps[ordered[0]].a];
+    ordered.forEach(x=>pts.push(fps[x].b));
+    tag++;
+    if(gcDistNM({lat:pts[0][0],lng:pts[0][1]},{lat:pts[pts.length-1][0],lng:pts[pts.length-1][1]})>1e-9)
+      makeLineFeature(pts.map(q=>({lat:q[0],lng:q[1]})),color,`잔선 ${runCounter}-${tag}`);
+  });
+  rebuildIndex();
+}
+/* ══════════════ Undo/Redo (뒤로가기 Ctrl+Z · 앞으로가기 Ctrl+Y) ══════════════ */
+let undoSnaps=[],redoSnaps=[],restoring=false,opLock=false,__pend=null;
+function __flush(){ /* 행동 경계: 이전 행동에서 상태가 변했으면 그 이전 상태를 정확히 1개만 적립 */
+  if(__pend!=null){const cur=snapState();if(cur!==__pend){undoSnaps.push(__pend);if(undoSnaps.length>80)undoSnaps.shift();redoSnaps=[];}}
+  __pend=null;
+}
+function snapState(){return JSON.stringify({v:2,features:features.map(f=>({kind:f.kind,name:f.name,sym:f.sym,freq:f.freq,ll:f.ll,
+  pts:f.pts&&f.pts.map(p=>({lat:p.lat,lng:p.lng})),r:f.r,color:f.color,brg:f.brg,w1:f.w1,w2:f.w2,len:f.len,dist:f.dist,
+  sub:f.sub,rwy:f.rwy,R:f.R,div:f.div})),fillRings:fills.map(x=>x.layer.getLatLngs()[0].map(q=>[q.lat,q.lng]))});}
+function pushUndo(){if(restoring||opLock)return; /* (지연 스냅샷 방식 — 내부 호출 없음) */undoSnaps.push(snapState());if(undoSnaps.length>80)undoSnaps.shift();redoSnaps=[];}
+function applySnap(str){
+  restoring=true;
+  try{
+    [...features].forEach(removeFeature);
+    fills.forEach(x=>map.removeLayer(x.layer));fills=[];
+    loadJson(JSON.parse(str));
+    if(typeof cancelDraft==="function")cancelDraft();
+  }finally{restoring=false;}
+}
+function doUndo(){__flush();if(!undoSnaps.length)return;restoring=true;try{redoSnaps.push(snapState());applySnap(undoSnaps.pop());}finally{restoring=false;}}
+function doRedo(){__flush();if(!redoSnaps.length)return;restoring=true;try{undoSnaps.push(snapState());applySnap(redoSnaps.pop());}finally{restoring=false;}}
+(function(){const bar=document.createElement("div");bar.id="cadQuickBar";
+  bar.style.cssText="position:fixed;top:54px;right:10px;z-index:12000;display:flex;gap:6px;";
+  const mk=(txt,fn,title)=>{const b=document.createElement("button");b.type="button";b.textContent=txt;b.title=title;b.onclick=fn;
+    b.style.cssText="width:38px;height:38px;font-size:19px;line-height:1;border-radius:8px;border:1px solid #888;background:rgba(255,255,255,.92);color:#111;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);";
+    bar.appendChild(b);return b;};
+  mk("↶",doUndo,"뒤로가기 (Ctrl+Z)");mk("↷",doRedo,"앞으로가기 (Ctrl+Y)");
+  const cb=document.createElement("button");cb.type="button";cb.textContent="📄";cb.title="AIP 차트 PDF 가져오기";
+  cb.style.cssText="width:38px;height:38px;font-size:15px;border-radius:8px;border:1px solid #888;background:rgba(255,255,255,.92);color:#111;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.35);";
+  cb.onclick=()=>{const inp=document.createElement("input");inp.type="file";inp.accept=".pdf";
+    inp.onchange=()=>{if(inp.files[0])chartImport(inp.files[0]);};inp.click();};
+  bar.appendChild(cb);
+  const ib=document.createElement("button");ib.type="button";ib.textContent="📋";ib.title="차트 캡처 붙여넣기(Ctrl+V)/드롭 — 이미지 인식";
+  ib.style.cssText=cb.style.cssText;
+  ib.onclick=()=>{const inp=document.createElement("input");inp.type="file";inp.accept="image/*";
+    inp.onchange=()=>{if(inp.files[0])ocrImage(inp.files[0]);};inp.click();};
+  bar.appendChild(ib);
+  document.addEventListener("paste",e=>{
+    const it=[...(e.clipboardData||{items:[]}).items||[]].find(x=>x.type&&x.type.startsWith("image/"));
+    if(it){e.preventDefault();ocrImage(it.getAsFile());}
+  });
+  document.addEventListener("dragover",e=>e.preventDefault());
+  document.addEventListener("drop",e=>{
+    e.preventDefault();
+    const f=[...(e.dataTransfer||{files:[]}).files||[]].find(x=>x.type&&x.type.startsWith("image/"));
+    if(f)ocrImage(f);
+  });
+  document.body.appendChild(bar);
+})();
+
+/* ══════════════ AIP 차트 PDF → 절차 자동 작도 ══════════════ */
+let chartPanelEl=null;
+const BLACKLIST_CHART=new Set(["GND","AMSL","AGL","RNAV","ICAO","AIP","AMDT","VAR","MSA","TWR","ACC","APP","ATIS","DME","ILS","MLS","NDB","VOR","TRANSITION","NOTE","CHART","STANDARD","INSTRUMENT","GENERAL","INFORMATION","CIVIL","OFFICE","REPUBLIC","KOREA","CONTOUR"]);
+const DMSRe=/(\d{1,2})\s*[°˚]\s*(\d{1,2})\s*['′]\s*(\d+(?:\.\d+)?)\s*(?:''|"|″|′′)\s*([NS])\s*,?\s*(\d{1,3})\s*[°˚]\s*(\d{1,2})\s*['′]\s*(\d+(?:\.\d+)?)\s*(?:''|"|″|′′)\s*([EW])/;
+const dms2dd=(d,m,sec,h)=>{let v=(+d)+(+m)/60+(+sec)/3600;if(h==="S"||h==="W")v=-v;return v;};
+function parseChartText(txt){
+  /* v67: ① 행 구조가 살아있으면 절차별 파싱(기존) ② pdf.js처럼 표가 열-재배열된 텍스트면 좌표 전수 모드 — 차트의 모든 좌표 쌍을 픽스로 추출 */
+  const norm=txt.replace(/[\u2019\u2018]/g,"'").replace(/[\u201d\u201e]/g,"''").replace(/\u02da/g,"°");
+  const rowRe=/(\d{3})\s+([A-Z]{2,3})\s+([A-Z][A-Z0-9]{2,6})/g;
+  const hdrRe=/([A-Z][A-Z0-9 ()\/.-]{2,60}?(?:DEPARTURE|ARRIVAL|APPROACH))\s*:/g;
+  /* ── 모드 A: 행 구조 판별 — 행 정규식이 좌표 있는 행을 잡는지 ── */
+  let rowOK=0;let m;
+  while((m=rowRe.exec(norm))!==null){
+    const win=norm.slice(m.index+m[0].length,m.index+m[0].length+160);
+    if(DMSRe.test(win))rowOK++;
+  }
+  if(rowOK>=2){
+    const procs=[];const marks=[];
+    let mm;
+    while((mm=hdrRe.exec(norm))!==null)marks.push({i:mm.index,name:mm[1].replace(/\s+/g," ").trim()});
+    rowRe.lastIndex=0;
+    const hits=[];
+    while((m=rowRe.exec(norm))!==null)hits.push({i:m.index,n:m[1],tt:m[2],nm:m[3],len:m[0].length});
+    const secOf=idx=>{let f=null;for(const mk of marks){if(mk.i<=idx)f=mk;else break;}return f;};
+    const groups=[];
+    hits.forEach((h,j)=>{
+      const end=(j+1<hits.length)?hits[j+1].i:norm.length;
+      const win=norm.slice(h.i+h.len,end);
+      const cm=win.match(DMSRe);
+      if(!cm)return;
+      const row={n:h.n,tt:h.tt,nm:h.nm,lat:dms2dd(cm[1],cm[2],cm[3],cm[4]),lng:dms2dd(cm[5],cm[6],cm[7],cm[8])};
+      const sec=secOf(h.i);
+      const g=groups[groups.length-1];
+      if(!g||g.sec!==sec||h.n==="001")groups.push({sec,start:h.i,rows:[row]});
+      else g.rows.push(row);
+    });
+    groups.forEach((g,gi)=>{
+      const rows=g.rows.slice().sort((a,b)=>a.n.localeCompare(b.n));
+      const dseq=[],dpts=[];
+      rows.forEach(r=>{
+        if(dseq.length&&dseq[dseq.length-1]===r.nm)return;
+        dseq.push(r.nm);
+        if(r.lat!=null)dpts.push({lat:r.lat,lng:r.lng,name:r.nm});
+      });
+      if(dpts.length<2)return;
+      let best=null,bestScore=0;
+      marks.forEach(mk=>{
+        if(mk.i>g.start)return;
+        const line=norm.slice(mk.i,Math.min(norm.length,mk.i+400));
+        let sc=0;dseq.forEach(nm=>{if(line.indexOf(nm)>=0)sc++;});
+        if(sc>bestScore){bestScore=sc;best=mk;}
+      });
+      const name=best?best.name:`절차 ${gi+1}`;
+      procs.push({name,rows,seq:dseq,pts:dpts});
+    });
+    if(procs.length)return procs;
+  }
+  /* ── 모드 B: 좌표 전수 — 차트 전체의 도분초 쌍을 전부 픽스로 추출 ── */
+  const pairRe=/( \d{1,3})\s*[°˚]\s*(\d{1,2})\s*['′]?\s*(\d+(?:\.\d+)?)\s*(?:''|"|″|′′|')?\s*([NS])\s*,?\s*(\d{1,3})\s*[°˚]\s*(\d{1,2})\s*['′]?\s*(\d+(?:\.\d+)?)\s*(?:''|"|″|′′|')?\s*([EW])/g;
+  const BLACK=new Set(["GND","AMSL","AGL","RNAV","ICAO","AMDT","AIP","FL","TWR","ACC","APP","ATIS"," chart".toUpperCase()]);
+  const fixes=[];const usedNames=new Set();
+  while((m=pairRe.exec(norm))!==null){
+    const lat=dms2dd(m[1],m[2],m[3],m[4]),lng=dms2dd(m[5],m[6],m[7],m[8]);
+    if(!(lat>33&&lat<43&&lng>124&&lng<132))continue; /* 한국 영역 외 그리드 라벨 제외 */
+    const key=lat.toFixed(4)+","+lng.toFixed(4);
+    if(fixes.some(f=>f.key===key))continue;
+    /* 이름: 좌표 직전 120자 창의 마지막 후보 토큰 */
+    const back=norm.slice(Math.max(0,m.index-120),m.index);
+    const toks=[...back.matchAll(/\b([A-Z][A-Z0-9]{2,6})\b/g)].map(x=>x[1]).filter(t=>!BLACK.has(t));
+    let nm=toks.length?toks[toks.length-1]:null;
+    if(nm&&usedNames.has(nm))nm=null;
+    if(!nm)nm="WPT "+(fixes.length+1);
+    usedNames.add(nm);
+    fixes.push({lat,lng,name:nm,key});
+  }
+  if(fixes.length>=2)return[{name:"차트 전체 픽스",rows:[],seq:fixes.map(f=>f.name),pts:fixes}];
+  return[];
+}
+function drawChartProc(p){
+  /* 웨이포인트마다 픽스 기호를 좌표대로 배치 → 직선 도구로 픽스 클릭해 이어그리기 */
+  __pend=snapState();
+  const placed=[];
+  p.pts.forEach((q,i)=>{
+    const nm=q.name||(p.seq||[])[i]||`W${i+1}`;
+    const svg=fixSvg("WPT");
+    const icon=L.divIcon({className:"fix-icon",html:svg.html,iconSize:[svg.size,svg.size],iconAnchor:[svg.size/2,svg.size/2]});
+    const mk=L.marker([q.lat,q.lng],{icon,draggable:true}).addTo(map);
+    mk.bindTooltip(fixLabelHtml({kind:"FIX",name:nm,freq:"",ll:{lat:q.lat,lng:q.lng}}),{permanent:true,direction:"right",className:"fix-lbl",offset:[10,0]});
+    const ff={kind:"FIX",kindNm:"FIX",name:nm,sym:"WPT",freq:"",ll:{lat:q.lat,lng:q.lng},layer:mk};
+    mk.on("dragend",()=>{ff.ll={lat:mk.getLatLng().lat,lng:mk.getLatLng().lng};});
+    mk.on("click",e=>{
+      L.DomEvent.stop(e);
+      if(tool&&tool!=="select"&&tool!=="fix"&&tool!=="text"&&tool!=="erase"&&tool!=="fill"){
+        map.fire("click",{latlng:L.latLng(ff.ll.lat,ff.ll.lng),containerPoint:map.latLngToContainerPoint(mk.getLatLng())});
+      }else select(ff);
+    });
+    features.push(ff);placed.push(ff);
+  });
+  refreshList();refreshCtrs();refreshEndMk();rebuildIndex();
+}
+function chartPanelClose(){if(chartPanelEl){chartPanelEl.remove();chartPanelEl=null;}}
+function chartPanelShow(procs){
+  chartPanelClose();
+  const d=document.createElement("div");
+  d.style.cssText="position:fixed;top:54px;right:56px;z-index:13000;background:#fff;color:#111;border:1px solid #999;border-radius:10px;box-shadow:0 4px 16px rgba(0,0,0,.35);padding:10px 12px;width:340px;max-height:70vh;overflow:auto;font-size:13px;";
+  d.innerHTML=`<div style="font-weight:700;margin-bottom:6px">AIP 차트 절차 — <button id="chartX" style="float:right;cursor:pointer">✕</button></div>`;
+  procs.forEach((p,i)=>{
+    const row=document.createElement("div");
+    row.style.cssText="border:1px solid #ddd;border-radius:8px;padding:6px 8px;margin:6px 0;";
+    row.innerHTML=`<div style="font-weight:600">${p.name}</div>
+      <div style="color:#555;margin:3px 0">웨이포인트 ${p.pts.length}${p.fail?` · 미매칭 ${p.fail.length}(${p.fail.join(",")})`:""}: ${(p.seq||[]).slice(0,p.pts.length).join(" → ")}</div>`;
+    const b=document.createElement("button");b.textContent="그리기";b.style.cssText="cursor:pointer;padding:3px 10px;border-radius:6px;border:1px solid #888;";
+    b.onclick=()=>{drawChartProc(p);};
+    row.appendChild(b);d.appendChild(row);
+  });
+  document.body.appendChild(d);chartPanelEl=d;
+  d.querySelector("#chartX").onclick=chartPanelClose;
+}
+let ocrLibP=null;
+function loadOcrLib(){
+  if(!ocrLibP)ocrLibP=new Promise((res,rej)=>{
+    const sc=document.createElement("script");
+    sc.src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js";
+    sc.onload=res;sc.onerror=()=>rej(new Error("OCR 라이브러리 로드 실패"));
+    document.head.appendChild(sc);
+  });
+  return ocrLibP;
+}
+async function ocrImage(file){ /* 캡처 → OCR → 절차 파서 (0°/90° 중 표 행이 더 나오는 쪽 채택) */
+  const eb0=$("errBox");eb0.style.display="block";eb0.style.color="";
+  eb0.textContent="차트 이미지 인식 중… (10~60초)";
+  try{
+    await loadOcrLib();
+    const url=URL.createObjectURL(file);
+    const img=await new Promise((res,rej)=>{const im=new Image();im.onload=()=>res(im);im.onerror=()=>rej(new Error("이미지 로드 실패"));im.src=url;});
+    const W=img.naturalWidth,H=img.naturalHeight;
+    async function ocrAt(rot){
+      const cv=document.createElement("canvas");
+      const sc2=Math.min(2,3200/Math.max(W,H))||1; /* OCR 입력 확대 — 소형 캡처 정확도 */
+      cv.width=rot?H*sc2:W*sc2;cv.height=rot?W*sc2:H*sc2;
+      const cx=cv.getContext("2d");
+      cx.save();cx.scale(sc2,sc2);
+      if(rot){cx.translate(W/2,H/2);cx.rotate(Math.PI/2);cx.drawImage(img,-W/2,-H/2);}
+      else cx.drawImage(img,0,0);
+      cx.restore();
+      const worker=await Tesseract.createWorker("eng");
+      const {data}=await worker.recognize(cv);
+      await worker.terminate();
+      return data.text;
+    }
+    /* 도면(0°)에도 °가 많아 게이트가 오작동 — 두 방향 항상 시험 후 절차 많은 쪽 채택 */
+    eb0.textContent="차트 이미지 인식 중… (1/2 방향)";
+    const t0=await ocrAt(false);
+    eb0.textContent="차트 이미지 인식 중… (2/2 회전 방향)";
+    const t1=await ocrAt(true);
+    const p0=parseChartText(t0),p1=parseChartText(t1);
+    const s0=p0.reduce((a,q)=>a+q.pts.length,0),s1=p1.reduce((a,q)=>a+q.pts.length,0);
+    const procs=s1>s0?p1:p0;
+    const txt=s1>s0?t1:t0;
+    URL.revokeObjectURL(url);
+    eb0.textContent="";
+    if(!procs.length){
+      const rowish=(txt.match(/\d{3}\s+[A-Z]{2,3}\s+[A-Z][A-Z0-9]{2,6}/g)||[]).length;
+      if(rowish)alert("표 행 "+rowish+"개는 읽었지만 좌표를 못 읽었습니다 — 해상도를 높여(확대 캡처) 다시 시도하거나 PDF로 넣어주세요");
+      else alert("이미지에서 절차 표를 찾지 못했습니다 — 선명한 확대 캡처(표 부분)로 다시 시도해 주세요");
+      return;
+    }
+    chartPanelShow(procs);
+  }catch(err){eb0.textContent="";alert("이미지 인식 실패: "+err.message);}
+}
+async function chartImport(file){
+  try{
+    if(!window.pdfjsLib){const sc=document.createElement("script");sc.src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js";
+      await new Promise((res,rej)=>{sc.onload=res;sc.onerror=rej;document.head.appendChild(sc);});
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";}
+    const buf=await file.arrayBuffer();
+    const pdf=await window.pdfjsLib.getDocument({data:buf}).promise;
+    let txt="";
+    for(let i=1;i<=pdf.numPages;i++){
+      const pg=await pdf.getPage(i);
+      const tc=await pg.getTextContent();
+      /* 줄 재구성 — 일반 문서는 y 클러스터, 90° 회전 표는 x 클러스터(행=동일 x 띄) 자동 감지 */
+      const its0=tc.items.map(it=>({str:it.str.trim(),x:it.transform[4],y:it.transform[5]})).filter(it=>it.str);
+      const rowCount=ls=>ls.reduce((n,l)=>n+(/\b\d{3}\s+[A-Z]{2,3}\s+[A-Z][A-Z0-9]{2,6}\b/.test(l)&&/[°˚]/.test(l)?1:0),0);
+      const cluster=(key,cmp)=>{
+        const arr=[...its0].sort(cmp);
+        const out=[];let cur=null,ref=null;
+        arr.forEach(it=>{
+          if(ref===null||Math.abs(key(it)-ref)<=3){if(cur===null)cur=[];cur.push(it.str);ref=key(it);}
+          else{if(cur&&cur.length)out.push(cur.join(" "));cur=[it.str];ref=key(it);}
+        });
+        if(cur&&cur.length)out.push(cur.join(" "));
+        return out;
+      };
+      const yLines=cluster(it=>it.y,(a,b)=>b.y-a.y||a.x-b.x);
+      const xAsc=cluster(it=>it.x,(a,b)=>a.x-b.x||b.y-a.y);
+      const xDesc=cluster(it=>it.x,(a,b)=>a.x-b.x||a.y-b.y);
+      let lines=yLines;
+      if(rowCount(xAsc)>rowCount(lines))lines=xAsc;
+      if(rowCount(xDesc)>rowCount(lines))lines=xDesc;
+      txt+=lines.join("\n")+"\n";
+    }
+    /* 아이템 기반 픽스 수집: 회전 표(행=동일 x띄)에서 이름↔좌표 매칭 → 페이지별 표(밴드) 분리 */
+    const tables=[];const gpool={};
+    for(let i=1;i<=pdf.numPages;i++){
+      const pg0=await pdf.getPage(i);
+      const tc0=await pg0.getTextContent();
+      const its=tc0.items.map(it=>({str:it.str.trim(),x:it.transform[4],y:it.transform[5]})).filter(it=>it.str);
+      const names=its.filter(it=>/^[A-Z][A-Z0-9]{2,6}$/.test(it.str)&&!BLACKLIST_CHART.has(it.str));
+      const fx=[];const seenPg=new Set();
+      its.forEach((it,idx)=>{
+        let mm=it.str.match(DMSRe);
+        if(!mm&&idx+1<its.length&&Math.abs(its[idx+1].y-it.y)<8&&its[idx+1].x>it.x)mm=(it.str+" "+its[idx+1].str).match(DMSRe);
+        if(!mm)return;
+        const lat=dms2dd(mm[1],mm[2],mm[3],mm[4]),lng=dms2dd(mm[5],mm[6],mm[7],mm[8]);
+        if(!(lat>33&&lat<43&&lng>124&&lng<132))return; /* 한국 영역 외 그리드 라벨 제외 */
+        const nn=names.filter(n=>Math.abs(n.x-it.x)<=3.5).sort((a,b)=>Math.abs(a.y-it.y)-Math.abs(b.y-it.y))[0];
+        if(!nn)return;
+        fx.push({name:nn.str,lat,lng,x:it.x,y:it.y});
+        if(!gpool[nn.str])gpool[nn.str]={lat,lng};
+      });
+      fx.sort((a,b)=>a.x-b.x);
+      let tb=[];
+      fx.forEach(f=>{
+        if(tb.length&&f.x-tb[tb.length-1].x>50){if(tb.length>=2)tables.push(tb.filter((v,i,arr)=>arr.findIndex(w=>w.name===v.name)===i));tb=[];}
+        tb.push(f);
+      });
+      if(tb.length>=2){const dd=tb.filter((v,i,arr)=>arr.findIndex(w=>w.name===v.name)===i);if(dd.length>=2)tables.push(dd);}
+    }
+    /* 절차 구성: ① 요약 줄(경로 순서의 권위) ② 누락 표는 x순 행이 곧 경로 */
+    let procs=[];
+    const usedHdr=new Set();
+    const sumRe=/([A-Z][A-Z0-9 ()\/.-]{2,60}?(?:DEPARTURE|ARRIVAL|APPROACH))\s*:\s*((?:[A-Z][A-Z0-9]{2,6}\s*-\s*)+[A-Z][A-Z0-9]{2,6})/g;
+    let sm;
+    while((sm=sumRe.exec(txt))!==null){
+      const nmRaw=sm[1].replace(/\s+/g," ").trim();
+      const seq=[...sm[2].split(/\s*-\s*/)];
+      const hdrs=[];
+      const hdRe=/[A-Z][A-Z0-9 ()\/.-]{2,60}?(?:DEPARTURE|ARRIVAL|APPROACH)/g;
+      let hm;
+      while((hm=hdRe.exec(nmRaw))!==null)hdrs.push(hm[0].replace(/\s+/g," ").trim());
+      if(!hdrs.length)continue;
+      const lastW=seq[seq.length-1];
+      const owner=hdrs.find(h=>new RegExp("\\b"+lastW+"\\b").test(h))||hdrs[hdrs.length-1];
+      const pts=[],fail=[],seen=new Set();
+      seq.forEach(w=>{
+        if(seen.has(w))return;seen.add(w);
+        if(gpool[w])pts.push({lat:gpool[w].lat,lng:gpool[w].lng,name:w});else fail.push(w);
+      });
+      if(pts.length>=2&&!procs.some(pp=>pp.name===owner)){procs.push({name:owner,seq,pts,fail});usedHdr.add(owner);}
+    }
+    tables.forEach(tb=>{
+      const lastNm=tb[tb.length-1].name;
+      let nm=null;
+      const allRe=/([A-Z][A-Z0-9 ()\/.-]{2,60}?(?:DEPARTURE|ARRIVAL|APPROACH))/g;let hm2;
+      while((hm2=allRe.exec(txt))!==null){
+        const cand=hm2[1].replace(/\s+/g," ").trim();
+        if(new RegExp("\\b"+lastNm+"\\b").test(cand)&&!usedHdr.has(cand)){nm=cand;break;}
+      }
+      if(!nm)nm=`절차 ${procs.length+1}`;
+      const pts=tb.map(f=>({lat:f.lat,lng:f.lng,name:f.name}));
+      if(pts.length>=2&&!procs.some(pp=>pp.name===nm&&pp.pts.length===pts.length)){procs.push({name:nm,seq:pts.map(q=>q.name),pts,fail:[]});}
+      usedHdr.add(nm);
+    });
+    if(!procs.length)procs=parseChartText(txt.replace(/(?<=[A-Z0-9])\s+(?=DEPARTURE|ARRIVAL|APPROACH)/g," ").replace(/\s{2,}/g," "));
+    if(!procs.length){
+      const rowish=(txt.match(/\d{3}\s+[A-Z]{2}\s+[A-Z][A-Z0-9]{2,6}/g)||[]).length;
+      if(txt.replace(/\s/g,"").length<200)alert("텍스트가 없는 스캔 이미지 차트로 보입니다 — 텍스트가 포함된 PDF로 시도해 주세요");
+      else if(rowish)alert("표 행 "+rowish+"개를 찾았지만 좌표를 읽지 못했습니다 — 도분초 형식이 다른 차트입니다. 이 차트를 보내주시면 파서를 보강합니다");
+      else alert("절차 표(DEPARTURE/APPROACH 표)를 찾지 못했습니다 — 표가 있는 페이지인지 확인해 주세요");
+      return;}
+    chartPanelShow(procs);
+  }catch(err){alert("차트를 읽을 수 없습니다: "+err.message);}
+}
+function refreshList(){
+  const ul=$("featList");ul.innerHTML="";
+  $("featCount").textContent=features.length?`(${features.length})`:"";
+  if(!features.length){ul.innerHTML=`<li class="empty">아직 작도된 항목이 없습니다</li>`;return;}
+  features.forEach(f=>{
+    const li=document.createElement("li");
+    if(f===sel)li.classList.add("sel");
+    li.innerHTML=`<span class="ftype">${f.kind}</span><span class="fname">${f.name}</span><button class="del" title="삭제">×</button>`;
+    li.onclick=e=>{
+      if(e.target.classList.contains("del")){removeFeature(f);return;}
+      select(f);
+    };
+    ul.appendChild(li);
+  });
+}
+function clearGrips(){if(gripLayer)gripLayer.clearLayers();}
+function addGrips(f){
+  if(!gripLayer)gripLayer=L.layerGroup().addTo(map);
+  clearGrips();
+  if(!f||!["LINE","POLY","CRVE","RECT"].includes(f.kind))return;
+  f.pts.forEach((pt,i)=>{
+    const ic=L.divIcon({className:"grip-ic",html:'<div class="grip"></div>',iconSize:[12,12],iconAnchor:[6,6]});
+    const m=L.marker([pt.lat,pt.lng],{icon:ic,draggable:true,zIndexOffset:1000}).addTo(gripLayer);
+    m.on("dragend",()=>{const ll=m.getLatLng();f.pts[i]={lat:ll.lat,lng:ll.lng};rerenderFeature(f);});
+  });
+}
+function rerenderFeature(f){
+  if(!f.layer)return;
+  map.removeLayer(f.layer);
+  let lay;
+  if(f.kind==="LINE"||f.kind==="POLY"||f.kind==="CRVE"){
+    const chain=f.kind==="CRVE"?catmull(f.pts):chainInterp(f.kind==="POLY"?[...f.pts,f.pts[0]]:f.pts);
+    let dist=0;for(let i2=0;i2<chain.length-1;i2++)dist+=gcDistNM({lat:chain[i2][0],lng:chain[i2][1]},{lat:chain[i2+1][0],lng:chain[i2+1][1]});
+    lay=L.polyline(chain,{color:f.color||drawColor,weight:f.weight||drawWeight}).addTo(map);
+    f.dist=dist;
+    if(f.kind==="LINE"){f.brg=gcBrg(f.pts[0],f.pts[1]);f.name=`직선 ${dNM(dist)} · ${dAll(dist)}`;lay.bindTooltip(`${dNM(dist)} · ${brg3(magB(f.brg))}°`,{permanent:true,direction:"top",className:"lbl"});}
+    if(f.kind==="CRVE"){f.name=`곡선 ${dNM(dist)} · ${dAll(dist)}`;lay.bindTooltip(dNM(dist),{permanent:true,direction:"top",className:"lbl"});}
+    if(f.kind==="POLY")f.name=`다각형 (${f.pts.length}점) · ${dAll(dist)}`;
+  }else if(f.kind==="RECT"){
+    const a=f.pts[0],b2=f.pts[1];
+    const w=gcDistNM({lat:a.lat,lng:a.lng},{lat:a.lat,lng:b2.lng}),h=gcDistNM({lat:a.lat,lng:a.lng},{lat:b2.lat,lng:a.lng});
+    lay=L.polyline(rectPoly(a,b2),{color:f.color||drawColor,weight:f.weight||drawWeight}).addTo(map);
+    f.name=`사각형 ${dNM(w)} × ${dNM(h)}`;
+    lay.bindTooltip(`${dNM(w)} × ${dNM(h)}`,{permanent:true,direction:"top",className:"lbl"});
+  }else return;
+  f.layer=lay;bindLineClicks(f);
+  rebuildIndex();addGrips(f);showSelInfo(f);refreshList();
+}
+function select(f){
+  if(sel&&sel.layer&&sel.layer.setStyle)sel.layer.setStyle({weight:sel.weight||2,color:sel.color||"#e0457b"});
+  clearGrips();
+  sel=f;
+  if(f&&f.weight)$("wPick").value=f.weight;
+  if(f){
+    if(f.layer&&f.layer.setStyle)f.layer.setStyle({weight:4,color:"#ff4fa0"});
+    showSelInfo(f);addGrips(f);
+  }else $("selBox").innerHTML=`<div class="empty">선택된 항목 없음</div>`;
+  refreshList();
+}
+function showSelInfo(f){
+  const b=$("selBox");b.classList.remove("empty");
+  if(f.kind==="FIX"){
+    b.innerHTML=`<div class="field"><label>식별부호</label><input type="text" id="fName" value="${f.name}"></div>
+      <div class="field"><label>주파수 / 비고</label><input type="text" id="fFreq" value="${f.freq||""}" placeholder="예: 113.7 / CH 87X"></div>
+      <div class="kv"><span>위치</span><b id="fPos">${f.ll.lat.toFixed(4)}°, ${f.ll.lng.toFixed(4)}°</b></div>`;
+    $("fName").oninput=e=>{f.name=e.target.value;f.layer.setTooltipContent(fixLabelHtml(f));refreshList();};
+    $("fFreq").oninput=e=>{f.freq=e.target.value;f.layer.setTooltipContent(fixLabelHtml(f));};
+  }else{
+    let rows=`<div class="kv"><span>종류</span><b>${f.kindNm}</b></div>`;
+    if(f.dist!=null)rows+=`<div class="kv"><span>거리</span><b>${dNM(f.dist)} (${fmt(f.dist*1.852)} km)</b></div>`;
+    if(f.brg!=null)rows+=`<div class="kv"><span>방위(진)</span><b>${brg3(f.brg)}°</b></div>`;
+    if(f.r!=null)rows+=`<div class="kv"><span>반경</span><b>${dNM(f.r)} (${fmt(f.r*1.852)} km)</b></div>`;
+    rows+=`<div class="kv"><span>시점</span><b>${f.pts[0].lat.toFixed(4)}°, ${f.pts[0].lng.toFixed(4)}°</b></div>`;
+    b.innerHTML=rows;
+  }
+}
+
+/* ══════════════ 색상 / 신규 도형 헬퍼 / 파라미터 입력 ══════════════ */
+let drawColor="#e0457b";
+let drawWeight=2;
+document.getElementById("wPick").addEventListener("input",e=>{
+  drawWeight=Math.min(8,Math.max(1,+e.target.value||2));
+  if(sel&&sel.layer&&sel.layer.setStyle&&sel.kind!=="FIX"&&sel.kind!=="TEXT"){sel.weight=drawWeight;sel.layer.setStyle({weight:drawWeight});}
+});
+function parseCoordStr(t){ /* 도분초(37°34'45.1"N)와 십진(37.4692) 모두 지원 */
+  t=t.trim().replace(/\u2032/g,"'").replace(/\u2033/g,'"');
+  if(/[\u00b0\uB3C4]/.test(t)){
+    const re=/(\d+(?:\.\d+)?)\s*[\u00b0\uB3C4]\s*(?:(\d+(?:\.\d+)?)\s*['\uBD84]\s*)?(?:(\d+(?:\.\d+)?)\s*["\uCD08]?\s*)?([NSEWnsew\uBD81\uB0A8\uB3D9\uC11C])?/g;
+    const ms=[...t.matchAll(re)].filter(m=>m[1]!==undefined);
+    if(ms.length>=2){
+      const deg=m=>+m[1]+(m[2]?+m[2]/60:0)+(m[3]?+m[3]/3600:0);
+      const hem=h=>{h=h||"";if(/[SW\uC0C1]/.test(h))return-1;if(/[NE\uBD81\uB3D9]/.test(h))return 1;return 0;};
+      let lat=null,lon=null;
+      ms.forEach(m=>{const h=(m[4]||"").trim();const d=deg(m);
+        if(/[NS\uBD81\uC0C1\uB0A8]/.test(h))lat=(/[S\uC0C1\uB0A8]/.test(h)?-d:d);
+        else if(/[EW\uB3D9\uC11C]/.test(h))lon=(/[W\uC11C]/.test(h)?-d:d);});
+      if(lat==null&&lon==null){lat=deg(ms[0]);lon=deg(ms[1]);}
+      else if(lon==null){lon=deg(ms.find(m=>!/[NS\uBD81\uC0C1\uB0A8]/.test((m[4]||"").trim()))||ms[1]);}
+      if(lat!=null&&lon!=null&&Math.abs(lat)<=90&&Math.abs(lon)<=180)return{lat,lon};
+      return null;
+    }
+    return null;
+  }
+  let m=t.match(/^\s*(\d+(?:\.\d+)?)\s*\uB3C4?\s*([NSEWnsew])?\s*[, ]\s*(\d+(?:\.\d+)?)\s*\uB3C4?\s*([NSEWnsew])?\s*$/);
+  if(m){let lat=+m[1],lon=+m[3];const h1=(m[2]||"").toUpperCase(),h2=(m[4]||"").toUpperCase();
+    if(h1==="S")lat=-lat;if(h2==="W")lon=-lon;
+    if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return{lat,lon};}
+  m=t.match(/^\s*(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)\s*$/);
+  if(m){const lat=+m[1],lon=+m[2];
+    if(Math.abs(lat)<=90&&Math.abs(lon)<=180)return{lat,lon};}
+  return null;
+}
+function addFixByCoord(){
+  const inp=document.getElementById("fixCoord"),eb=$("errBox");
+  const v=inp.value.trim();
+  const pc=parseCoordStr(v);
+  if(!pc){eb.style.display="block";eb.textContent="좌표 형식: 37.4692, 126.4512 또는 37°34'45.1\"N 126°21'19.0\"E";return;}
+  setTool("fix");placeFix(L.latLng(pc.lat,pc.lon));
+  eb.style.display="block";eb.style.color="#39c48e";
+  eb.textContent="픽스 배치 → "+pc.lat.toFixed(4)+"\u00B0, "+pc.lon.toFixed(4)+"\u00B0";
+  setTimeout(()=>{eb.style.display="none";eb.style.color="";},2500);
+  inp.value="";inp.focus(); /* 연속 입력 */
+}
+document.getElementById("fixAddBtn").addEventListener("click",addFixByCoord);
+document.getElementById("fixCoord").addEventListener("keydown",e=>{if(e.key==="Enter")addFixByCoord();});
+let fillOp=.35;
+document.getElementById("fillOp").addEventListener("input",e=>fillOp=+e.target.value/100);
+document.getElementById("fillOp").addEventListener("input",e=>fillOp=+e.target.value/100);
+const magOn=()=>document.getElementById("magChk").checked;
+const magB=b=>magOn()?((b-(parseFloat(document.getElementById("declVal").value)||0)*(document.getElementById("declDir").value==="E"?1:-1))+360)%360:b;
+
+
+function relabel(){ /* 자북 전환 시 기존 항목 라벨 재작성 */
+  features.forEach(f=>{
+    if(!f.layer||!f.layer.setTooltipContent)return;
+    if(f.kind==="LINE"&&f.brg!=null)
+      f.layer.setTooltipContent(`${dNM(f.dist)} · ${brg3(magB(f.brg))}°`);
+    else if(f.kind==="OLS"&&f.sub==="app"&&f.name)
+      f.layer.setTooltipContent(`진입표면(양단) ${brg3(magB(f.brg))}°/${brg3(magB((f.brg+180)%360))}° · ${f.w1}m→종단 · ${(f.len/1000).toFixed(1)}km`);
+  });
+  refreshVar();
+}
+["magChk","declVal","declDir"].forEach(id=>document.getElementById(id).addEventListener("change",relabel));
+let varMk=null;
+function refreshVar(){
+  if(varMk){map.removeLayer(varMk);varMk=null;}
+  if(!magOn())return;
+  const v=parseFloat(document.getElementById("declVal").value)||0;
+  const d=document.getElementById("declDir").value;
+  varMk=L.marker(map.getCenter(),{interactive:false,keyboard:false,
+    icon:L.divIcon({className:"vlabel-icon",html:`<div class="lbl">MAG VAR ${v}°${d}</div>`,iconSize:[0,0]})}).addTo(map);
+}
+map.on("moveend",refreshVar);
+document.getElementById("magChk").addEventListener("change",refreshVar);
+document.getElementById("colorPick").addEventListener("input",e=>drawColor=e.target.value);
+function rectPoly(a,b){ // 북업 직사각형 (대각 2모서리)
+  return chainInterp([{lat:a.lat,lng:a.lng},{lat:a.lat,lng:b.lng},{lat:b.lat,lng:b.lng},{lat:b.lat,lng:a.lng},{lat:a.lat,lng:a.lng}]);
+}
+function trapChain(p0,brg,w1m,w2m,lenNM){ // 접근표면(사다리꼴): 시작폭→종단폭 확산
+  const w1=w1m/1852,w2=w2m/1852,th=Math.atan2(w2/2,lenNM)*R2D;
+  const il=gcPoint(p0,brg-90,w1/2),ir=gcPoint(p0,brg+90,w1/2);
+  const ol=gcPoint(p0,brg-th,lenNM),orr=gcPoint(p0,brg+th,lenNM);
+  return{chain:chainInterp([il,ol,orr,ir,il]),il,ir,ol,orr};
+}
+let paramDlg=null;
+function closeParamDlg(){if(paramDlg){paramDlg.remove();paramDlg=null;}}
+function openParamDlg(cp,fields,onOk,onInput){
+  closeParamDlg();
+  const d=document.createElement("div");
+  d.style.cssText="position:fixed;z-index:1600;background:rgba(13,20,28,.97);border:1px solid #4d8fe0;border-radius:10px;padding:12px;width:232px;box-shadow:0 10px 34px #000d";
+  d.innerHTML=fields.map(f=>`<div class="field"><label>${f.label}</label><input type="number" step="any" data-k="${f.k}" value="${f.val}"></div>`).join("")+
+    `<div style="display:flex;gap:6px;margin-top:8px"><button data-ok style="flex:1">확인</button><button data-cancel style="flex:1">취소</button></div>`;
+  d.style.left=Math.min(cp.x+16,innerWidth-252)+"px";
+  d.style.top=Math.max(64,cp.y-24)+"px";
+  document.body.appendChild(d);
+  const get=()=>{const o={};d.querySelectorAll("input").forEach(i=>o[i.dataset.k]=parseFloat(i.value)||0);return o;};
+  d.querySelectorAll("input").forEach(i=>i.addEventListener("input",()=>onInput&&onInput(get())));
+  const ok=()=>{const v=get();closeParamDlg();onOk(v);},cancel=()=>{closeParamDlg();cancelDraft();};
+  d.querySelector("[data-ok]").onclick=ok;
+  d.querySelector("[data-cancel]").onclick=cancel;
+  d.addEventListener("keydown",e=>{if(e.key==="Enter")ok();else if(e.key==="Escape")cancel();e.stopPropagation();});
+  paramDlg=d;const first=d.querySelector("input");first.focus();first.select();
+}
+function showBrgDialog(cp){ // 방위각+거리 선 (CAD 극좌표 입력)
+  openParamDlg(cp,[{k:"brg",label:"방위각 (°)",val:0},{k:"dist",label:"거리 (NM)",val:10}],vals=>{
+    if(!draft||!draft.pts.length)return;
+    const p0=draft.pts[0],p1=gcPoint(p0,vals.brg,vals.dist);
+    const chain=chainInterp([p0,p1]);
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    const mid=chain[Math.floor(chain.length/2)];
+    lay.bindTooltip(`${dNM(vals.dist)} · ${brg3(vals.brg)}°`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+    newFeature({kind:"LINE",kindNm:"방위각 선",name:`${brg3(vals.brg)}° / ${dNM(vals.dist)}`,layer:lay,pts:[{lat:p0.lat,lng:p0.lng},{lat:p1.lat,lng:p1.lng}],dist:vals.dist,brg:vals.brg,color:drawColor});
+    cancelDraft();
+  },vals=>{
+    tempLayer.clearLayers();
+    if(!draft||!draft.pts.length||!(vals.dist>0))return;
+    const p1=gcPoint(draft.pts[0],vals.brg,vals.dist);
+    tempLayer.addLayer(L.polyline(chainInterp([draft.pts[0],p1]),{color:drawColor,weight:2,dashArray:"6 6",opacity:.85}));
+  });
+}
+function showTrapDialog(cp){ // 장애물제한표면(접근표면)
+  openParamDlg(cp,[
+    {k:"brg",label:"활주로 방위각 (°)",val:0},
+    {k:"w1",label:"시작 폭 (m)",val:150},
+    {k:"w2",label:"종단 폭 (m)",val:600},
+    {k:"len",label:"길이 (NM)",val:5}
+  ],vals=>{
+    if(!draft||!draft.pts.length||!(vals.len>0))return;
+    const p0=draft.pts[0],t=trapChain(p0,vals.brg,vals.w1,vals.w2,vals.len);
+    const lay=L.polyline(t.chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    lay.bindTooltip(`접근표면 ${brg3(vals.brg)}° · ${vals.w1}m→${vals.w2}m · L ${dNM(vals.len)}`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(t.ol.lat,t.ol.lng);
+    newFeature({kind:"TRAP",kindNm:"접근표면",name:`접근표면 ${brg3(vals.brg)}°`,layer:lay,pts:[{lat:p0.lat,lng:p0.lng}],brg:vals.brg,w1:vals.w1,w2:vals.w2,len:vals.len,color:drawColor});
+    cancelDraft();
+  },vals=>{
+    tempLayer.clearLayers();
+    if(!draft||!draft.pts.length||!(vals.len>0))return;
+    const t=trapChain(draft.pts[0],vals.brg,vals.w1,vals.w2,vals.len);
+    tempLayer.addLayer(L.polyline(t.chain,{color:drawColor,weight:2,dashArray:"6 6",opacity:.85}));
+  });
+}
+
+/* ══════════════ 장애물제한표면 세트 (공항시설법 시행규칙 별표2·비행장 설치 고시 기준) ══════════════ */
+const OLS_R={A:4000,B:3500,C:3000,D:2500,E:2000,F:1800,G:1500,H:1000,J:800};
+const OLSNM={app:"진입표면",trn:"전이표면",hor:"수평표면",con:"원추표면",str:"착륙대"};
+function olsGeom(f){
+  const B=f.brg,p0=f.pts[0];
+  const s1=gcPoint(p0,(B+180)%360,60/1852),      /* 착륙대 시단측 끝(시단 전 60m) */
+        s2=gcPoint(p0,B,(f.rwy+60)/1852);        /* 착륙대 종단측 끝(종단 후 60m) */
+  const w2=f.w1+2*f.len*Math.tan((f.div/2)*D2R); /* 진입표면 외측폭 */
+  const off=(pt,brg,m)=>gcPoint(pt,brg,m/1852);
+  const P=o=>Array.isArray(o)?o:[o.lat,o.lng];
+  /* 수평표면: 착륙대 양 끝(s1,s2)을 중심으로 하는 반경 R 원호 2개 + 공통 접선 (별표2) */
+  const stadium=(Rm)=>{
+    const a1=arcPts(s1,Rm,B+90,B+270).map(P),a2=arcPts(s2,Rm,B-90,B+90).map(P);
+    const tR=chainInterp([off(s1,B-90,Rm*1852),off(s2,B-90,Rm*1852)]).map(P);
+    const tL=chainInterp([off(s2,B+90,Rm*1852),off(s1,B+90,Rm*1852)]).map(P);
+    const ch=[...a1,...tR.slice(1),...a2.slice(1),...tL.slice(1)];
+    ch.push(ch[0].slice());
+    return ch;
+  };
+  if(f.sub==="str"){ /* 착륙대: 활주로 길이+양단 60m, 폭 150m — 진입표면 시작선과 정확히 맞닿음 */
+    return{chains:[chainInterp([off(s1,B-90,75),off(s1,B+90,75),off(s2,B+90,75),off(s2,B-90,75),off(s1,B-90,75)])],
+      color:"#9db3c7",label:"착륙대 폭 150m · 양단 60m 연장 (별표2)"};
+  }
+  if(f.sub==="app"){ /* 진입표면: 착륙대 양단 짧은 변에서 바깥쪽으로 펼쳐지는 사다리꼴 */
+    const trap=(thr,dir)=>{
+      const ot=gcPoint(thr,dir,f.len/1852),ww=f.w1+2*f.len*Math.tan((f.div/2)*D2R);
+      return chainInterp([off(thr,dir-90,f.w1/2),off(ot,dir-90,ww/2),off(ot,dir+90,ww/2),off(thr,dir+90,f.w1/2),off(thr,dir-90,f.w1/2)]);
+    };
+    return{chains:[trap(s1,(B+180)%360),trap(s2,B)],
+      color:drawColor,label:`진입표면(양단) ${brg3(B)}°/${brg3((B+180)%360)}° · ${f.w1}m→${Math.round(w2)}m · ${(f.len/1000).toFixed(1)}km`};
+  }
+  if(f.sub==="trn"){ /* 전이표면: 착륙대에서 일정거리(75+315=390m) 떨어진 평행선이 좌우 각 하나씩, 활주로 옆을 따라가다 진입표면 측변과 교차하는 순간 종료되는 열린 선 */
+    const chains=[];
+    const halfT=Math.tan((f.div/2)*D2R);
+    const dTie=Math.min(f.len,Math.max(0,(390-f.w1/2)/halfT)); /* 시단서 측변이 390m에 닿는 거리 */
+    for(const sgn of[-90,90]){
+      const pts=[];
+      if(dTie>0){ /* 교차점(전이표면 끝) — 오프셋은 활주로 축 B 기준 좌우로 통일(진입 방향 기준 쓰면 남쪽이 반대편으로 뒤집혀 X자 발생) */
+        pts.push(off(gcPoint(s1,(B+180)%360,dTie/1852),B+sgn,390));
+      }
+      pts.push(off(s1,B+sgn,390),off(s2,B+sgn,390));
+      if(dTie>0){
+        pts.push(off(gcPoint(s2,B,dTie/1852),B+sgn,390));
+      }
+      chains.push(chainInterp(pts));
+    }
+    return{chains,color:"#39c48e",label:"전이표면 외측경계 1/7 — 착륙대+315m 평행선, 진입표면과 교차 시 종료"};
+  }
+  if(f.sub==="hor")
+    return{chains:[stadium(f.R/1852)],color:"#4d8fe0",label:`수평표면 R${f.R}m · 착륙대 양단 원호+접선 · 높이 +45m`};
+  /* 원추표면: 수평표면 경계에서 바깥쪽 1,100m 띠, 경사 1/20 */
+  return{chains:[stadium((f.R+1100)/1852)],color:"#e0a83c",label:"원추표면 · 수평경계 외측 1,100m · 경사 1/20"};
+}
+function addOlsFeature(sub,p0,v){
+  const nm={app:`진입표면 ${brg3(v.brg)}° ${v.w1}m→종단`,trn:"전이표면 1/7",hor:`수평표면 R${v.R}m`,con:"원추표면 1/20",str:"착륙대 150m"}[sub];
+  const f={kind:"OLS",kindNm:OLSNM[sub],name:nm,sub,pts:[{lat:p0.lat,lng:p0.lng}],brg:v.brg,rwy:v.rwy,R:v.R,len:v.len,w1:v.w1,div:v.div};
+  const g=olsGeom(f);
+  const lay=L.polyline(g.chains,{color:g.color,weight:drawWeight}).addTo(map);
+  const c0=g.chains[0],mid=c0[Math.floor(c0.length/2)];
+  lay.bindTooltip(g.label,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+  f.layer=lay;newFeature(f);bindLineClicks(f);
+}
+function readOls(){ /* 대화상자가 아직 없으면 기본값 */
+  const g=(id,d)=>{const el=document.getElementById(id);return el?(parseFloat(el.value)||d):d;};
+  const c=(id)=>{const el=document.getElementById(id);return el?el.checked:false;};
+  return{brg:g("oBrg",0),rwy:g("oRwy",3000),R:g("oGrade",4000),
+    len:g("oType",15000),w1:g("oW1",300),div:g("oDiv",15),
+    app:c("oApp"),trn:c("oTrn"),hor:c("oHor"),con:c("oCon"),str:c("oStr")};
+}
+function olsErr(s,err){
+  console.error("OLS "+s,err);
+  const eb=$("errBox");eb.style.display="block";
+  eb.textContent="표면 작성 오류("+(OLSNM[s]||s)+"): "+err.message+" — 입력값을 확인하거나 등급·유형을 바꿔보세요";
+}
+function drawOlsPreview(p0){
+  tempLayer.clearLayers();
+  const v=readOls();
+  for(const s of["str","app","trn","hor","con"]){
+    if(!v[s])continue;
+    try{
+      const g=olsGeom({sub:s,pts:[p0],brg:v.brg,rwy:v.rwy,R:v.R,len:v.len,w1:v.w1,div:v.div});
+      g.chains.forEach(c=>tempLayer.addLayer(L.polyline(c,{color:g.color,weight:2,dashArray:"6 6",opacity:.8})));
+    }catch(err){olsErr(s,err);}
+  }
+}
+function showOlsDialog(cp,pre){
+  closeParamDlg();
+  const d=document.createElement("div");
+  d.style.cssText="position:fixed;z-index:1600;background:rgba(13,20,28,.97);border:1px solid #4d8fe0;border-radius:10px;padding:12px;width:262px;box-shadow:0 10px 34px #000d;max-height:82vh;overflow:auto";
+  d.innerHTML=`<div style="font-weight:600;margin-bottom:6px">장애물제한표면 <span style="color:var(--dim);font-size:10px">공항시설법 시행규칙 별표2</span></div>
+  <div class="field"><label>활주로 방위각 (°) — 클릭으로 자동 입력</label><input type="number" id="oBrg" step="any" value="${pre?pre.brg.toFixed(2):0}"></div>
+  <div class="field"><label>활주로 길이 (m) — 자동 입력</label><input type="number" id="oRwy" step="any" value="${pre?Math.round(pre.rwy):3000}"></div>
+  <div class="field"><label>착륙대 등급 → 수평표면 반경</label><select id="oGrade">${Object.entries(OLS_R).map(([g,r])=>`<option value="${r}">${g}등급 · R ${r}m</option>`).join("")}</select></div>
+  <div class="field"><label>진입표면 유형</label><select id="oType"><option value="15000">계기접근 15,000m (1/50→1/40)</option><option value="3000">비계기접근 3,000m (1/50)</option></select></div>
+  <div class="field"><label>진입표면 내측폭 (m) — 착륙대 150m와 기본 일치</label><input type="number" id="oW1" step="any" value="150"></div>
+  <div class="field"><label>진입표면 확산 (전체 %)</label><input type="number" id="oDiv" step="any" value="15"></div>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:2px;font-size:12px;margin:6px 0">
+    <label><input type="checkbox" id="oApp" checked> 진입표면</label>
+    <label><input type="checkbox" id="oTrn" checked> 전이표면</label>
+    <label><input type="checkbox" id="oHor" checked> 수평표면</label>
+    <label><input type="checkbox" id="oCon" checked> 원추표면</label>
+    <label><input type="checkbox" id="oStr" checked> 착륙대</label>
+  </div>
+  <div style="color:var(--dim);font-size:11px;line-height:1.5">수평·원추표면은 별표2에 따라 <b>착륙대 양 끝(시단 전 60m·종단 후 60m)을 중심으로 하는 원호 2개와 공통 접선</b>으로 그려집니다(활주로 1개 기준 — 평행·교차 활주로는 활주로마다 작도해 겹치면 됨). 전이 1/7 · 원추 1/20 · 수평 +45m · 착륙대 150m+시단 60m</div>
+  <div style="display:flex;gap:6px;margin-top:8px"><button data-ok style="flex:1">작도</button><button data-cancel style="flex:1">취소</button></div>`;
+  d.style.left=Math.min(cp.x+16,innerWidth-282)+"px";
+  d.style.top=Math.max(64,cp.y-24)+"px";
+  document.body.appendChild(d);
+  const p0=draft.pts[0];
+  const upd=()=>{if(draft)drawOlsPreview(p0);};
+  d.querySelectorAll("input,select").forEach(i=>i.addEventListener("input",upd));
+  const ok=()=>{
+    const v=readOls();closeParamDlg();
+    for(const s of["app","trn","hor","con","str"]){
+      if(!v[s])continue;
+      try{addOlsFeature(s,p0,v);}
+      catch(err){olsErr(s,err);}
+    }
+    cancelDraft();
+  };
+  d.querySelector("[data-ok]").onclick=ok;
+  d.querySelector("[data-cancel]").onclick=()=>{closeParamDlg();cancelDraft();};
+  d.addEventListener("keydown",e=>{if(e.key==="Enter")ok();else if(e.key==="Escape"){closeParamDlg();cancelDraft();}e.stopPropagation();});
+  paramDlg=d;
+  upd(); /* 열리자마자 현재 값으로 미리보기 */
+}
+
+/* ══════════════ 이어그리기: 노드 스냅 큐 (끝점·교차점에 초록 원 + 라벨) ══════════════ */
+let nodeMark=null;
+function nodeNear(ll,px){
+  if(!topo||!topo.nodes)return null;
+  const cp=map.latLngToContainerPoint(ll);let best=null,bd=1e9;
+  topo.nodes.forEach(q=>{const np=map.latLngToContainerPoint(L.latLng(q[0],q[1]));const d=Math.hypot(cp.x-np.x,cp.y-np.y);if(d<bd){bd=d;best=q;}});
+  return(best&&bd<px)?{lat:best[0],lng:best[1]}:null;
+}
+function nodeCueClear(){if(nodeMark){map.removeLayer(nodeMark);nodeMark=null;}}
+map.on("mousemove",e=>{
+  if(!tool||!["line","curve","poly","arc","circle","rect","brg","trap"].includes(tool)){nodeCueClear();return;}
+  const n=nodeNear(e.latlng,20);
+  if(n){
+    if(!nodeMark){nodeMark=L.circleMarker([n.lat,n.lng],{radius:7,color:"#39d353",weight:2,fillColor:"#39d353",fillOpacity:.35,interactive:false}).addTo(map);
+      nodeMark.bindTooltip("이어그리기",{permanent:true,direction:"top",className:"fix-lbl",offset:[0,-10]}).openTooltip([n.lat,n.lng]);}
+    else nodeMark.setLatLng([n.lat,n.lng]);
+  }else nodeCueClear();
+});
+
+/* ══════════════ 지도 이벤트 ══════════════ */
+let rawDown=null,suppressMapClickErase=0;
+map.getContainer().addEventListener("mousedown",e=>{__flush();__pend=snapState();rawDown={x:e.clientX,y:e.clientY,t:Date.now()};});
+map.getContainer().addEventListener("mouseup",e=>{
+  if(!rawDown||tool!=="erase"||paramDlg)return;
+  if(Date.now()-rawDown.t>2000)return; /* 사람은 흔히 0.6초 이상 누른다 — 2000ms로 확대 */
+  if(Math.hypot(e.clientX-rawDown.x,e.clientY-rawDown.y)>6)return;
+  const r=map.getContainer().getBoundingClientRect();
+  const ll=map.containerPointToLatLng([e.clientX-r.left,e.clientY-r.top]);
+  if(eraseNearest(ll))suppressMapClickErase=Date.now(); /* 성공 시에만 억제 — 미스 시 정밀 히트 경로가 대응 */
+});
+let lastClick={t:0,lat:0,lng:0};
+map.on("click",e=>{
+  try{
+  if(paramDlg){closeParamDlg();cancelDraft();return;}
+  const now=Date.now();
+  if(now-lastClick.t<350&&map.distance([lastClick.lat,lastClick.lng],[e.latlng.lat,e.latlng.lng])<15)return;
+  lastClick={t:now,lat:e.latlng.lat,lng:e.latlng.lng};
+  if(!tool||tool==="select"){const f=features.find(x=>x.layer===e.target||x.layer&&x.layer.getLayers&&x.layer.getLayers().includes(e.target));if(f)select(f);return;}
+  if(tool==="erase"){
+    if(Date.now()-suppressMapClickErase<400)return;
+    if(eraseNearest(e.latlng))suppressMapClickErase=Date.now();return;
+  }
+  if(["line","curve","arc","circle","rect","poly","brg","trap","ols"].includes(tool)){ /* 픽스 근처 클릭 → 픽스에 스냅(그 위에서 작도 시작) */
+    const cp=e.containerPoint;let sf=null,sd=1e9;
+    features.forEach(ft=>{if(ft.kind==="FIX"){const fp=map.latLngToContainerPoint(L.latLng(ft.ll.lat,ft.ll.lng));const d=Math.hypot(fp.x-cp.x,fp.y-cp.y);if(d<16&&d<sd){sd=d;sf=ft;}}});
+    if(sf)e.latlng=L.latLng(sf.ll.lat,sf.ll.lng);
+    else{const nn=nodeNear(e.latlng,20);if(nn)e.latlng=L.latLng(nn.lat,nn.lng); /* 이어그리기: 끝점·교차점 스냅 */ nodeCueClear();}
+  }
+  if(draft&&(tool==="line"||tool==="curve"||tool==="poly")&&draft.pts.length>=2&&$("closeChk").checked){
+    const cp=e.containerPoint,s0=draft.pts[0],sp=map.latLngToContainerPoint(L.latLng(s0.lat,s0.lng));
+    if(Math.hypot(cp.x-sp.x,cp.y-sp.y)<28){draft.pts.push({lat:s0.lat,lng:s0.lng});finish();return;}
+  }
+  if(tool==="line"||tool==="curve"){
+    if(!draft){
+      draft={type:tool,pts:[]};
+      if(tool==="line"&&lastEnd&&map.distance(e.latlng,lastEnd)<25*curMpp())e.latlng=lastEnd;
+    }
+    draft.pts.push(e.latlng);
+    preview();
+  }else if(tool==="arc"){
+    if(!draft)draft={type:"arc",pts:[]};
+    draft.pts.push(e.latlng);preview();
+    if(draft.pts.length===3)finish();
+  }else if(tool==="circle"){
+    if(!draft)draft={type:"circle",pts:[]};
+    draft.pts.push(e.latlng);preview();
+    if(draft.pts.length===2)finish();
+  }else if(tool==="rect"){
+    if(!draft)draft={type:"rect",pts:[]};
+    draft.pts.push(e.latlng);preview();
+    if(draft.pts.length===2)finish();
+  }else if(tool==="poly"||tool==="brg"||tool==="trap"){
+    if(!draft)draft={type:tool,pts:[]};
+    draft.pts.push(e.latlng);
+    if(tool==="brg")showBrgDialog(e.containerPoint);
+    if(tool==="trap")showTrapDialog(e.containerPoint);
+    preview();
+  }else if(tool==="ols"){
+    if(!draft)draft={type:"ols",pts:[]};
+    draft.pts.push(e.latlng);
+    if(draft.pts.length===1){
+      preview();
+      $("draftBox").innerHTML="활주로 한쪽 끝 클릭됨 — 반대쪽 끝을 클릭하세요";
+    }else if(draft.pts.length===2){ /* 활주로 축 확정 → 방위각·길이 자동 입력 */
+      const A=draft.pts[0],Bp=draft.pts[1];
+      showOlsDialog(e.containerPoint,{brg:gcBrg(A,Bp),rwy:gcDistNM(A,Bp)*1852});
+    }
+  }else if(tool==="text"){
+    showTxtInput(e.latlng,e.containerPoint);
+  }else if(tool==="fix"){
+    placeFix(e.latlng);
+  }else if(tool==="fill"){
+    if(!topo||!topo.pieces||!topo.pieces.length)rebuildIndex(); /* self-heal: 불러오기 직후 등 인덱스 공백 복구 */
+    const pieces=(topo&&topo.pieces)?topo.pieces.map(p=>[p.a,p.b]):[];
+    const face=pieces.length?faceAt(e.latlng,pieces):null;
+    if(face){
+      const ringStr=face.ring.map(q=>q[0].toFixed(6)+","+q[1].toFixed(6)).join("|");
+      const ex=fills.find(x=>x.ringStr===ringStr);
+      if(ex){map.removeLayer(ex.layer);fills=fills.filter(x=>x!==ex);}
+      else{
+        const lay=L.polygon(face.ring.map(q=>[q[0],q[1]]),{color:drawColor,weight:1,fillColor:drawColor,fillOpacity:fillOp,opacity:.6,interactive:false}).addTo(map);
+        fills.push({ringStr,layer:lay});
+      }
+    }
+  }
+  }catch(err){const eb=$("errBox");eb.style.display="block";eb.style.color="";eb.textContent="오류: "+err.message;try{rebuildIndex();}catch(_){}}
+});
+map.on("dblclick",()=>{if(tool==="line"||tool==="curve"||tool==="poly")finish();});
+map.on("mousemove",e=>{
+  $("coordBox").innerHTML=`<b>${e.latlng.lat.toFixed(4)}°, ${e.latlng.lng.toFixed(4)}°</b>`;
+  if(draft&&draft.pts.length){preview(e.latlng);}
+  const nearClose=draft&&(tool==="line"||tool==="curve"||tool==="poly")&&draft.pts.length>=2&&$("closeChk").checked;
+  if(nearClose){
+    const cp=map.latLngToContainerPoint(e.latlng),s0=draft.pts[0],sp=map.latLngToContainerPoint(L.latLng(s0.lat,s0.lng));
+    if(Math.hypot(cp.x-sp.x,cp.y-sp.y)<28){
+      if(!snapMark)snapMark=L.circleMarker([s0.lat,s0.lng],{radius:8,color:"#39c48e",weight:2,fill:false,interactive:false}).addTo(map);
+      else snapMark.setLatLng([s0.lat,s0.lng]);
+      map.getContainer().style.cursor="pointer";
+    }else{
+      if(snapMark){map.removeLayer(snapMark);snapMark=null;}
+      map.getContainer().style.cursor="crosshair";
+    }
+  }else if(snapMark){map.removeLayer(snapMark);snapMark=null;}
+});
+map.on("contextmenu",e=>{L.DomEvent.stop(e);cancelDraft();});
+
+function preview(cursor){
+  /* ols의 러버밴드 미리보기는 dash 정의 후 처리 */
+  tempLayer.clearLayers();
+  if(!draft)return;
+  const pts=draft.pts.map(p=>({lat:p.lat,lng:p.lng}));
+  const cur=cursor?{lat:cursor.lat,lng:cursor.lng}:pts[pts.length-1];
+  const all=[...pts];if(cursor)all.push(cur);
+  const dash={dashArray:"6 6",weight:2,opacity:.85};
+  if(draft.type==="line"){
+    if(all.length>1)tempLayer.addLayer(L.polyline(chainInterp(all),{color:drawColor,...dash}));
+    for(let i=1;i<pts.length;i++){ /* 클릭된 각 점마다 구간 거리·방위·이전 선 대비 각도 */
+      const d=gcDistNM(pts[i-1],pts[i]),b=gcBrg(pts[i-1],pts[i]);
+      let t=`${dAll(d)} ${brg3(magB(b))}°`;
+      if(i>=2)t+=` Δ${turnStr(gcBrg(pts[i-2],pts[i-1]),b)}`;
+      tempLayer.addLayer(vLabel(pts[i],t));
+    }
+    if(cursor&&pts.length){
+      const d=gcDistNM(pts[pts.length-1],cur),b=gcBrg(pts[pts.length-1],cur);
+      let t=`${dAll(d)} ${brg3(magB(b))}°`;
+      if(pts.length>=2)t+=` Δ${turnStr(gcBrg(pts[pts.length-2],pts[pts.length-1]),b)}`;
+      tempLayer.addLayer(vLabel(cur,t,"lbl live"));
+    }
+    if(pts.length)$("draftBox").innerHTML=`직선 · 점 ${all.length}개<br>이전 점에서 <b>${dNM(gcDistNM(pts[pts.length-1],cur))}</b> / ${brg3(magB(gcBrg(pts[pts.length-1],cur)))}°`;
+  }else if(draft.type==="curve"){
+    if(all.length>1)tempLayer.addLayer(L.polyline(catmull(all),{color:drawColor,...dash}));
+    if(cursor&&all.length>1){let tot=0;for(let i=1;i<all.length;i++)tot+=gcDistNM(all[i-1],all[i]);
+      tempLayer.addLayer(vLabel(cur,dAll(tot),"lbl live"));}
+    $("draftBox").innerHTML=`곡선 · 통과점 ${all.length}개 — 더블클릭 완성`;
+  }else if(draft.type==="arc"){
+    $("draftBox").innerHTML=`호 · 중심 → <b>${dNM(gcDistNM(draft.pts[0],cur))}</b> 반경 (${draft.pts.length}/3 클릭)`;
+    if(draft.pts.length===1)tempLayer.addLayer(L.polyline(chainInterp([draft.pts[0],cur]),{color:"#e0a83c",...dash}));
+    if(draft.pts.length===2){
+      const c=draft.pts[0],r=gcDistNM(c,draft.pts[1]),t1=gcBrg(c,draft.pts[1]),t2=gcBrg(c,cur);
+      tempLayer.addLayer(L.polyline(arcPts(c,r,t1,t2),{color:drawColor,...dash}));
+      tempLayer.addLayer(L.circleMarker(cur,{radius:3,color:"#e0a83c"}));
+      tempLayer.addLayer(vLabel(cur,`R ${dAll(r)}`,"lbl live"));
+    }
+  }else if(draft.type==="circle"){
+    const r=gcDistNM(draft.pts[0],cur);
+    $("draftBox").innerHTML=`반경원 · 중심 클릭됨 — 반경점 클릭<br>반경 <b>${dNM(r)}</b>`;
+    tempLayer.addLayer(L.polyline(arcPts(draft.pts[0],r,0,360),{color:drawColor,...dash}));
+    tempLayer.addLayer(L.circleMarker(draft.pts[0],{radius:4,color:"#e0a83c",weight:2,fill:false}));
+    tempLayer.addLayer(vLabel(draft.pts[0],"중심"));
+    tempLayer.addLayer(vLabel(cur,`R ${dAll(r)}`,"lbl live"));
+  }else if(draft.type==="rect"){
+    if(all.length===2){
+      tempLayer.addLayer(L.polyline(rectPoly(all[0],all[1]),{color:drawColor,...dash}));
+      const w=gcDistNM({lat:all[0].lat,lng:all[0].lng},{lat:all[0].lat,lng:all[1].lng});
+      const h=gcDistNM({lat:all[0].lat,lng:all[0].lng},{lat:all[1].lat,lng:all[0].lng});
+      $("draftBox").innerHTML=`직사각형 · 가로 <b>${dNM(w)}</b> × 세로 <b>${dNM(h)}</b>`;
+    }else $("draftBox").innerHTML="직사각형 · 첫 모서리 클릭 후 대각 모서리 클릭";
+  }else if(draft.type==="poly"){
+    if(all.length>1)tempLayer.addLayer(L.polyline(chainInterp(all),{color:drawColor,...dash}));
+    if(cursor&&all.length>1){let tot=0;for(let i=1;i<all.length;i++)tot+=gcDistNM(all[i-1],all[i]);
+      tempLayer.addLayer(vLabel(cur,dAll(tot),"lbl live"));}
+    $("draftBox").innerHTML=`다각형 · 꼭짓점 ${all.length}개 — 더블클릭으로 닫기`;
+  }else if(draft.type==="brg"){
+    if(draft.pts.length){
+      tempLayer.addLayer(L.polyline(chainInterp([draft.pts[0],cur]),{color:drawColor,...dash}));
+      $("draftBox").innerHTML=`방위각 선 · 시작점 클릭됨 — 입력창에서 각도·거리 지정<br>커서: <b>${brg3(magB(gcBrg(draft.pts[0],cur)))}°</b> / ${dNM(gcDistNM(draft.pts[0],cur))}`;
+    }
+  }else if(draft.type==="ols"){ /* 클릭 1회 후: 활주로를 따라 착륙대 직사각형 러버밴드 */
+    if(paramDlg||draft.pts.length!==1||!cursor)return;
+    const A=draft.pts[0],brg=gcBrg(A,cursor),lenM=gcDistNM(A,cursor)*1852;
+    const off=(pt,b,m)=>gcPoint(pt,b,m/1852);
+    const e1=off(A,brg,lenM),pr=off(A,(brg+180)%360,60),pe=off(e1,brg,60);
+    const rect=chainInterp([off(pr,brg-90,75),off(pr,brg+90,75),off(pe,brg+90,75),off(pe,brg-90,75),off(pr,brg-90,75)]);
+    tempLayer.addLayer(L.polyline(rect,{color:"#9db3c7",...dash}));
+    tempLayer.addLayer(L.polyline(chainInterp([A,e1]),{color:"#9db3c7",...dash,opacity:.5}));
+    tempLayer.addLayer(vLabel(cursor,`${brg3(brg)}° / ${dAll(lenM/1852)}`,"lbl live"));
+    $("draftBox").innerHTML=`활주로 축 — 방위 <b>${brg3(brg)}°</b> / 길이 <b>${Math.round(lenM)} m</b><br>반대쪽 끝을 클릭하면 표면 입력창이 열립니다`;
+  }else if(draft.type==="trap"){
+    if(draft.pts.length){
+      tempLayer.addLayer(L.polyline(chainInterp([draft.pts[0],cur]),{color:drawColor,...dash}));
+      $("draftBox").innerHTML=`접근표면 · 기준점(복과점) 클릭됨 — 입력창에서 폭·길이 지정<br>활주로 방위: <b>${brg3(magB(gcBrg(draft.pts[0],cur)))}°</b>`;
+    }
+  }
+}
+function cancelDraft(){
+  closeParamDlg();
+  draft=null;tempLayer.clearLayers();
+  if(snapMark){map.removeLayer(snapMark);snapMark=null;}
+  $("draftBox").innerHTML=`<div class="empty">도구를 선택하고 지도를 클릭하세요</div>`;
+}
+function finish(){
+  if(!draft)return;
+  const pts=draft.pts.map(p=>({lat:p.lat,lng:p.lng}));
+  if(draft.type==="line"&&pts.length>=2){
+    const chain=chainInterp(pts);
+    let dist=0;for(let i=0;i<pts.length-1;i++)dist+=gcDistNM(pts[i],pts[i+1]);
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    const mid=chain[Math.floor(chain.length/2)];
+    lay.bindTooltip(`${dNM(dist)} · ${brg3(magB(gcBrg(pts[0],pts[1])))}°`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+    bindLineClicks(newFeature({kind:"LINE",kindNm:"직선",name:`직선 ${dNM(dist)} · ${dAll(dist)}`,layer:lay,pts,dist,brg:gcBrg(pts[0],pts[1]),color:drawColor}));
+    lastEnd={lat:pts[pts.length-1].lat,lng:pts[pts.length-1].lng};
+  }else if(draft.type==="curve"&&pts.length>=2){
+    const chain=catmull(pts);
+    let dist=0;for(let i=0;i<chain.length-1;i++)dist+=gcDistNM({lat:chain[i][0],lng:chain[i][1]},{lat:chain[i+1][0],lng:chain[i+1][1]});
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    const mid=chain[Math.floor(chain.length/2)];
+    lay.bindTooltip(dNM(dist),{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+    bindLineClicks(newFeature({kind:"CRVE",kindNm:"곡선",name:`곡선 ${dNM(dist)} · ${dAll(dist)}`,layer:lay,pts,dist,color:drawColor}));
+    lastEnd={lat:pts[pts.length-1].lat,lng:pts[pts.length-1].lng};
+  }else if(draft.type==="arc"&&pts.length===3){
+    const c=pts[0],r=gcDistNM(c,pts[1]),t1=gcBrg(c,pts[1]),t2=gcBrg(c,pts[2]);
+    const chain=arcPts(c,r,t1,t2);
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    let midBrg=(t1+(t2>=t1?t2:t2+360))/2%360;
+    const midPt=gcPoint(c,midBrg,r);
+    lay.bindTooltip(`R ${dNM(r)}`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(midPt);
+    bindLineClicks(newFeature({kind:"ARC",kindNm:"호",name:`호 R${dNM(r)} · ${dAll(r)}`,layer:lay,pts,r,color:drawColor}));
+  }else if(draft.type==="circle"&&pts.length===2){
+    const c=pts[0],r=gcDistNM(c,pts[1]);
+    const lay=L.polyline(arcPts(c,r,0,360),{color:drawColor,weight:drawWeight}).addTo(map);
+    const n=gcPoint(c,0,r);
+    lay.bindTooltip(`R ${dNM(r)}`,{permanent:true,direction:"top",className:"lbl"}).openTooltip(n);
+    bindLineClicks(newFeature({kind:"CIRC",kindNm:"반경원",name:`원 R${dNM(r)} · ${dAll(r)}`,layer:lay,pts,r,color:drawColor}));
+  }else if(draft.type==="rect"&&pts.length===2){
+    const a=pts[0],b=pts[1];
+    const w=gcDistNM({lat:a.lat,lng:a.lng},{lat:a.lat,lng:b.lng}),h=gcDistNM({lat:a.lat,lng:a.lng},{lat:b.lat,lng:a.lng});
+    const chain=rectPoly(a,b);
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    lay.bindTooltip(`${dNM(w)} × ${dNM(h)}`,{permanent:true,direction:"top",className:"lbl"}).openTooltip([(a.lat+b.lat)/2,(a.lng+b.lng)/2]);
+    bindLineClicks(newFeature({kind:"RECT",kindNm:"직사각형",name:`사각형 ${dNM(w)} × ${dNM(h)}`,layer:lay,pts:[{lat:a.lat,lng:a.lng},{lat:b.lat,lng:b.lng}],color:drawColor}));
+  }else if(draft.type==="poly"&&pts.length>=3){
+    const chain=chainInterp([...pts,pts[0]]);
+    var dist=0;for(let i=0;i<chain.length-1;i++)dist+=gcDistNM({lat:chain[i][0],lng:chain[i][1]},{lat:chain[i+1][0],lng:chain[i+1][1]});
+    const lay=L.polyline(chain,{color:drawColor,weight:drawWeight}).addTo(map);
+    bindLineClicks(newFeature({kind:"POLY",kindNm:"다각형",name:`다각형 (${pts.length}점) · ${dAll(dist)}`,layer:lay,pts,color:drawColor}));
+  }
+  refreshCtrs();
+  rebuildIndex();
+  cancelDraft();
+  refreshEndMk();
+}
+
+/* ══════════════ FIX 배치 / 텍스트 ══════════════ */
+counters=Object.fromEntries(SYMS.map(([s])=>[s,0]));
+function fixLabelHtml(f){
+  return `<b>${f.name}</b>${f.freq?` · ${f.freq}`:""}`;
+}
+function placeFix(ll){
+  counters[fixSym]=(counters[fixSym]||0)+1;
+  const defName=(fixSym==="FIX"||fixSym==="OFFIX")?"DCT":fixSym;
+  const f={kind:"FIX",kindNm:"FIX",name:defName+"-"+counters[fixSym],sym:fixSym,ll:{lat:ll.lat,lng:ll.lng},freq:""};
+  const svg=fixSvg(fixSym);
+  const icon=L.divIcon({className:"fix-icon",html:svg.html,iconSize:[svg.size,svg.size],iconAnchor:[svg.size/2,svg.size/2]});
+  const m=L.marker(ll,{icon,draggable:true}).addTo(map);
+  m.bindTooltip(fixLabelHtml(f),{permanent:true,direction:"right",className:"fix-lbl",offset:[10,0]});
+  f.layer=m;
+  m.on("dragend",()=>{f.ll={lat:m.getLatLng().lat,lng:m.getLatLng().lng};if(sel===f)showSelInfo(f);});
+  m.on("click",e=>{
+    L.DomEvent.stop(e);
+    if(tool&&tool!=="select"&&tool!=="fix"&&tool!=="text"&&tool!=="erase"&&tool!=="fill"){
+      map.fire("click",{latlng:L.latLng(f.ll.lat,f.ll.lng),containerPoint:map.latLngToContainerPoint(m.getLatLng())});
+    }else select(f);
+  });
+  newFeature(f);select(f);
+}
+function showTxtInput(latlng,cp){
+  const inp=$("txtInput");
+  inp.style.display="block";
+  inp.style.left=Math.min(cp.x+14,innerWidth-200)+"px";
+  inp.style.top=(cp.y-16)+"px";
+  inp.value="";inp.focus();
+  inp.onkeydown=e=>{
+    if(e.key==="Enter"){
+      const v=inp.value.trim();inp.style.display="none";
+      if(!v)return;
+      const m=L.marker(latlng,{opacity:0,keyboard:false}).addTo(map);
+      m.bindTooltip(v,{permanent:true,direction:"top",className:"fix-lbl"});
+      newFeature({kind:"TEXT",kindNm:"텍스트",name:v,layer:m,pts:[{lat:latlng.lat,lng:latlng.lng}]});
+    }else if(e.key==="Escape"){inp.style.display="none";}
+  };
+}
+
+/* ══════════════ 키보드 / 저장 / 기타 ══════════════ */
+let arcFlip=false;
+document.addEventListener("keydown",e=>{
+  if(window.__liveOn)return;                       /* LIVE 화면에서는 작도 단축키 무시 */
+  if(e.target.tagName==="INPUT"||e.target.tagName==="SELECT")return;
+  if(e.key==="Escape")cancelDraft();
+  else if(e.key==="Enter"&&draft)finish();
+  else if((e.key==="Delete"||e.key==="Backspace")&&sel)removeFeature(sel);
+  /* 옛 Ctrl+Z(피처 1개 삭제) 제거 — 스냅샷 기반 doUndo/doRedo가 담당 */
+  else if(e.key.toLowerCase()==="f"&&tool==="arc"){arcFlip=!arcFlip;}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="z"){e.preventDefault();doUndo();}
+  else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="y"){e.preventDefault();doRedo();}
+});
+document.querySelectorAll("#toolbar [data-fix]").forEach(b=>{
+  b.addEventListener("click",()=>{fixSym=b.dataset.fix;setTool("fix");});
+});
+$("saveBtn").onclick=()=>{
+  const data=features.map(f=>({kind:f.kind,name:f.name,sym:f.sym,freq:f.freq,ll:f.ll,
+    pts:f.pts&&f.pts.map(p=>({lat:p.lat,lng:p.lng})),r:f.r,color:f.color,brg:f.brg,w1:f.w1,w2:f.w2,len:f.len,dist:f.dist,
+    sub:f.sub,rwy:f.rwy,R:f.R,div:f.div}));
+  data={v:2,features:data,fillRings:fills.map(x=>x.layer.getLatLngs()[0].map(q=>[q.lat,q.lng]))};
+  const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);
+  a.download="aerocad-"+new Date().toISOString().slice(0,10)+".json";a.click();
+};
+$("loadBtn").onclick=()=>{
+  const inp=document.createElement("input");inp.type="file";inp.accept=".json";
+  inp.onchange=()=>{
+    const fr=new FileReader();
+    fr.onload=()=>{try{loadJson(JSON.parse(fr.result));}catch(err){alert("파일을 읽을 수 없습니다: "+err.message);}};
+    fr.readAsText(inp.files[0]);
+  };
+  inp.click();
+};
+function loadJson(data){
+  const arr=Array.isArray(data)?data:(data.features||[]);
+  [...features].forEach(removeFeature);
+  arr.forEach(f=>{
+    if(f.kind==="FIX"){
+      const svg=fixSvg(f.sym||"VOR");
+      const icon=L.divIcon({className:"fix-icon",html:svg.html,iconSize:[svg.size,svg.size],iconAnchor:[svg.size/2,svg.size/2]});
+      const m=L.marker([f.ll.lat,f.ll.lng],{icon,draggable:true}).addTo(map);
+      const ff={kind:"FIX",kindNm:"FIX",name:f.name,sym:f.sym,freq:f.freq||"",ll:f.ll,layer:m};
+      m.bindTooltip(fixLabelHtml(ff),{permanent:true,direction:"right",className:"fix-lbl",offset:[10,0]});
+      m.on("dragend",()=>{ff.ll={lat:m.getLatLng().lat,lng:m.getLatLng().lng};});
+      m.on("click",e=>{
+        L.DomEvent.stop(e);
+        if(tool==="erase"){eraseNearest(L.latLng(ff.ll.lat,ff.ll.lng));return;}
+        if(tool&&tool!=="select"&&tool!=="fix"&&tool!=="text"&&tool!=="erase"&&tool!=="fill"){
+          map.fire("click",{latlng:L.latLng(ff.ll.lat,ff.ll.lng),containerPoint:map.latLngToContainerPoint(m.getLatLng())});
+        }else select(ff);
+      });
+      features.push(ff);
+    }else if(f.kind==="TEXT"){
+      const m=L.marker([f.pts[0].lat,f.pts[0].lng],{opacity:0,keyboard:false}).addTo(map);
+      m.bindTooltip(f.name,{permanent:true,direction:"top",className:"fix-lbl"});
+      features.push({kind:"TEXT",kindNm:"텍스트",name:f.name,layer:m,pts:f.pts});
+    }else if(f.kind==="OLS"){
+      const g=olsGeom({sub:f.sub,pts:[f.pts[0]],brg:f.brg,rwy:f.rwy,R:f.R,len:f.len,w1:f.w1,div:f.div});
+      const lay=L.polyline(g.chains,{color:g.color,weight:drawWeight}).addTo(map);
+      const c0=g.chains[0],mid=c0[Math.floor(c0.length/2)];
+      lay.bindTooltip(g.label,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+      features.push({...f,layer:lay});
+    }else{
+      let chain;
+      if(f.kind==="LINE")chain=chainInterp(f.pts);
+      else if(f.kind==="CRVE")chain=catmull(f.pts);
+      else if(f.kind==="ARC")chain=arcPts(f.pts[0],f.r,gcBrg(f.pts[0],f.pts[1]),gcBrg(f.pts[0],f.pts[2]));
+      else if(f.kind==="CIRC")chain=arcPts(f.pts[0],f.r,0,360);
+      else if(f.kind==="RECT")chain=rectPoly(f.pts[0],f.pts[1]);
+      else if(f.kind==="POLY")chain=chainInterp([...f.pts,f.pts[0]]);
+      else if(f.kind==="TRAP")chain=trapChain(f.pts[0],f.brg,f.w1,f.w2,f.len).chain;
+      const lay=L.polyline(chain,{color:f.color||drawColor,weight:2}).addTo(map);
+      const mid=chain[Math.floor(chain.length/2)];
+      const lbl=f.kind==="LINE"?`${dNM(f.dist??0)}`:f.r?`R ${dNM(f.r)}`:f.name;
+      lay.bindTooltip(lbl,{permanent:true,direction:"top",className:"lbl"}).openTooltip(mid);
+      features.push({...f,layer:lay});
+    }
+  });
+  (data.fillRings||[]).forEach(r=>{
+    const lay=L.polygon(r,{color:drawColor,weight:1,fillColor:drawColor,fillOpacity:fillOp,opacity:.6}).addTo(map);
+    fills.push({ringStr:r.map(q=>q[0].toFixed(6)+","+q[1].toFixed(6)).join("|"),layer:lay});
+  });
+  rebuildIndex();
+  refreshList();
+}
+$("clearBtn").onclick=()=>{if(confirm("모든 작도 항목을 삭제할까요?")){[...features].forEach(removeFeature);undoStack=[];}};
+$("helpBtn").onclick=()=>$("helpModal").classList.add("on");
+$("helpClose").onclick=()=>$("helpModal").classList.remove("on");
+$("helpModal").onclick=e=>{if(e.target.id==="helpModal")e.target.classList.remove("on");};
+$("baseSel").onchange=e=>{
+  Object.values(bases).forEach(b=>map.removeLayer(b));
+  bases[e.target.value].addTo(map);
+};
+
+/* 초기 상태 */
+applyLock();updateScaleUI();drawGrid();
+setTool("select");
+
+/* LIVE 레이어/검증용 최소 노출 — 작도 동작에는 영향 없음 */
+window.__aeroCAD={
+  map,
+  get count(){return features.length;},
+  get tool(){return tool;},
+  summary(){return {features:features.length,fills:fills.length,tool,center:map.getCenter(),zoom:map.getZoom()};}
+};
+</script>
+
+<!-- ══════════════════ LIVE 항적 레이어 (aerocad 와 분리) ══════════════════ -->
+<div id="liveLayer" aria-hidden="true">
+  <div id="liveMap"></div>
+  <canvas id="liveCanvas"></canvas>
+
+  <aside id="livePanel">
+    <div class="lp-head">
+      <h1>AERO <span>LIVE</span></h1>
+      <span id="lpCount">0 대</span>
+      <button id="lpCollapse" title="접기">–</button>
+    </div>
+    <div id="lpStatus"><span class="dot"></span><span id="lpMode">준비 중</span><span id="lpAge"></span></div>
+    <div id="lpBanner"></div>
+    <div class="lp-controls">
+      <div class="row">
+        <label for="lpAlt">고도 하한</label>
+        <input id="lpAlt" type="range" min="0" max="45000" step="1000" value="0">
+        <b id="lpAltVal">전체</b>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="lpHideGnd" checked> 지상 기체 숨김</label>
+        <input id="lpSearch" type="text" placeholder="편명·등록기호 검색" style="flex:1">
+      </div>
+    </div>
+    <div id="lpDetail"></div>
+    <ul id="lpList"></ul>
+    <div class="lp-foot">
+      <button id="lpRefresh">새로고침</button>
+      <button id="lpChart">차트 위치</button>
+      <button id="lpClear">항적 지우기</button>
+    </div>
+  </aside>
+
+  <div id="liveLegend">
+    <i><span style="background:#94a3b8"></span>지상</i>
+    <i><span style="background:#f87171"></span>~5천ft</i>
+    <i><span style="background:#fbbf24"></span>~15천ft</i>
+    <i><span style="background:#a3e635"></span>~28천ft</i>
+    <i><span style="background:#38bdf8"></span>28천ft↑</i>
+  </div>
+</div>
+<script src="live.js"></script>
+</body>

@@ -1,0 +1,45 @@
+name: traffic snapshot
+
+# GitHub Pages 는 서버가 없어 브라우저가 ADS-B API 를 직접 부를 수 없습니다(CORS).
+# 이 워크플로가 대신 받아 data/traffic.json 으로 커밋하고, 사이트는 같은 출처에서 읽습니다.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # 10분마다 (GitHub 사정으로 수 분 지연될 수 있음)
+  workflow_dispatch:          # 수동 갱신
+
+permissions:
+  contents: write
+
+concurrency:
+  group: traffic-snapshot
+  cancel-in-progress: false
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Collect aircraft snapshot
+        run: python3 scripts/snapshot.py
+        continue-on-error: true
+
+      - name: Commit if changed
+        run: |
+          if [ ! -f data/traffic.json ]; then
+            echo "::error::data/traffic.json missing"; exit 1
+          fi
+          git config user.name  "traffic-snapshot-bot"
+          git config user.email "traffic-snapshot-bot@users.noreply.github.com"
+          git add data/traffic.json
+          if git diff --staged --quiet; then
+            echo "변경 없음 — 커밋 생략"
+          else
+            git commit -m "chore: 항적 스냅샷 $(date -u +%Y-%m-%dT%H:%MZ)"
+            git push
+          fi
