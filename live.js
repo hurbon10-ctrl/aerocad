@@ -227,6 +227,7 @@
     return COL.vhigh;
   }
 
+  var placedRef = [];
   var lastFrame = 0;
   function frame(t) {
     requestAnimationFrame(frame);
@@ -248,7 +249,8 @@
     var cell = zoom < 5 ? 74 : zoom < 6 ? 56 : zoom < 7 ? 34 : 0;   // 칸 병합
     var cells = cell ? new Set() : null;
     var showLabel = zoom >= 8;
-    var labelCells = showLabel ? new Set() : null;
+    var placed = [];
+    placedRef = placed;
     var labels = 0, drawn = 0;
     S.hit = [];
 
@@ -296,20 +298,31 @@
       if (drawn <= 5000) S.hit.push({ a: a, x: pt.x, y: pt.y, r: tri + 5 });
 
       if (showLabel && labels < 140 && a.c) {
-        var lk = Math.floor((pt.x + tri + 4) / 72) + ',' + Math.floor(pt.y / 16);
-        if (!labelCells.has(lk)) {
-          labelCells.add(lk); labels++;
+        var lx = pt.x + tri + 4, ly = pt.y + 3;
+        var lw = a.c.length * 6.1 + 4, lh = 11;
+        if (!labelHits(lx - 2, ly - lh, lx + lw, ly + 2)) {
+          placed.push([lx - 2, ly - lh, lx + lw, ly + 2]);
+          labels++;
           ctx.save();
           ctx.globalAlpha = 0.9;
           ctx.fillStyle = '#c7d7e6';
           ctx.font = '10px ui-monospace,SFMono-Regular,Consolas,monospace';
-          ctx.fillText(a.c, pt.x + tri + 4, pt.y + 3);
+          ctx.fillText(a.c, lx, ly);
           ctx.restore();
         }
       }
     });
 
     setCount(drawn);
+  }
+
+  // 라벨끼리 겹치지 않게 하는 간단한 충돌 검사
+  function labelHits(x1, y1, x2, y2) {
+    for (var i = 0; i < placedRef.length; i++) {
+      var r = placedRef[i];
+      if (x1 < r[2] && x2 > r[0] && y1 < r[3] && y2 > r[1]) return true;
+    }
+    return false;
   }
 
   function pickAt(cp) {
